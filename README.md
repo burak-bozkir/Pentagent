@@ -18,6 +18,8 @@ Kali MCP Server turns a set of command-line security tools (nmap, sqlmap, gobust
 - **Real-time scan streaming that survives long scans** — scans start asynchronously and their output is buffered on the server. The dashboard pulls it by offset, with WebSocket pushes for low latency, so a 30-minute gobuster run keeps streaming even if the socket drops or you reload the page. Gobuster shows a real % progress bar. A working **cancel** button kills the whole process group (not just the shell).
 - **Per-tool timeouts** — sensible defaults per tool (nmap 15 min, gobuster/nikto/sqlmap 30 min, hydra 1 h), overridable per scan from the UI/API/MCP or via `TIMEOUT_<TOOL>` env vars. A timeout keeps the partial output.
 - **Chained recon workflow** — one click (or one MCP call) runs nmap, detects every web port (http/https, 8080, 8443, ...) and follows up with gobuster and nikto automatically. In the dashboard it is the first card under Scan Templates, and each step (nmap, gobuster, nikto) takes its own parameters. You get live per-step progress, combined risk-rated findings and one PDF report for the whole run.
+
+  <p align="center"><img src="docs/screenshot-recon.png" alt="Chained recon workflow: nmap, then gobuster and nikto on each web port" width="800"></p>
 - **Structured findings** — raw output from nmap / nikto / gobuster / dirb / sqlmap / hydra / wpscan / enum4linux is parsed into open ports and risk-rated findings (high / medium / low / info), filterable by category in the dashboard.
 - **Scan templates** — 8 built-in templates plus your own saved configurations, with one-click launch.
 - **PDF reports** — per-scan and summary reports with a branded layout, findings section, and full Unicode (Turkish) support.
