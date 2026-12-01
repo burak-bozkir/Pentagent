@@ -1,5 +1,5 @@
 #!/bin/bash
-# Kali MCP API Server Launcher for Linux/Mac
+# Pentagent API Server Launcher for Linux/Mac
 
 cd "$(dirname "$0")/.."
 

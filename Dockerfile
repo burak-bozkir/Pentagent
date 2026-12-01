@@ -1,4 +1,4 @@
-# Kali MCP Server - all-in-one image
+# Pentagent - all-in-one image
 # Kali tools + the unified server (REST API, WebSocket, dashboard) on port 5001.
 # mcp_server.py is included too, so an MCP client can start it with `docker exec -i`.
 FROM kalilinux/kali-rolling

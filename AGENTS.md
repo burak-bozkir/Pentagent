@@ -1,11 +1,11 @@
-# AGENTS.md — Kali MCP Server
+# AGENTS.md — Pentagent
 
 Notes for contributors and AI coding agents working in this repo: how the code is laid out, the rules that keep it working, and how to test it.
 
 ## Conventions
 - Commit messages follow Conventional Commits (`fix:`, `feat:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - Explain non-obvious changes in the PR description, and keep the docs listed below in sync.
-- Keep personal or machine-specific data (local paths, IPs, hostnames, names, emails) out of the repo. Use placeholders such as `<kali-ip>` or `/path/to/kali-mcp-server`.
+- Keep personal or machine-specific data (local paths, IPs, hostnames, names, emails) out of the repo. Use placeholders such as `<kali-ip>` or `/path/to/pentagent`.
 
 ## What this is
 A pentest dashboard plus an MCP server that wrap Kali tools (nmap, gobuster, dirb, nikto, sqlmap, enum4linux, wpscan, hydra, john, metasploit) behind a web UI and an AI-agent API.
@@ -32,7 +32,7 @@ pip install -r requirements.txt
 python3 src/backend/kali_server.py --port 5001 --ip 0.0.0.0
 # open http://127.0.0.1:5001/
 ```
-Docker: `docker compose up -d --build` (Kali base image with the tools, DB in the `kali-data` volume at `/data`, port published on `KALI_BIND`, default `127.0.0.1`; Metasploit only with `INSTALL_METASPLOIT=true`). MCP inside the container: `docker exec -i kali-mcp python3 src/backend/mcp_server.py --server http://127.0.0.1:5001`.
+Docker: `docker compose up -d --build` (Kali base image with the tools, DB in the `kali-data` volume at `/data`, port published on `KALI_BIND`, default `127.0.0.1`; Metasploit only with `INSTALL_METASPLOIT=true`). MCP inside the container: `docker exec -i pentagent python3 src/backend/mcp_server.py --server http://127.0.0.1:5001`.
 
 ## Test
 Main entry point is pytest (`pytest.ini` limits it to `tests/`). No Kali tools or server needed: `tests/conftest.py` fakes `CommandExecutor.execute`.

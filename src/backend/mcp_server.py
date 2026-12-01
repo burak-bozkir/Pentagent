@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Kali MCP server (stdio). Exposes the Kali tools to an AI agent and forwards
+Pentagent MCP server (stdio). Exposes the Kali tools to an AI agent and forwards
 every call over HTTP to kali_server.py (--server / KALI_API_SERVER). It never
 runs a tool itself.
 
@@ -133,7 +133,7 @@ class KaliToolsClient:
 
 def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False) -> FastMCP:
     """Register every tool on a FastMCP instance."""
-    mcp = FastMCP("kali-mcp")
+    mcp = FastMCP("pentagent")
     
     run = kali_client.run_scan
 
@@ -450,7 +450,7 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Run the Kali MCP Client")
+    parser = argparse.ArgumentParser(description="Run the Pentagent MCP client")
     parser.add_argument("--server", type=str, default=DEFAULT_KALI_SERVER,
                         help=f"Kali API server URL (default: {DEFAULT_KALI_SERVER})")
     parser.add_argument("--timeout", type=int, default=DEFAULT_REQUEST_TIMEOUT,
@@ -478,7 +478,7 @@ def main():
             logger.warning(f"Missing tools on the Kali server: {', '.join(missing)}")
 
     mcp = setup_mcp_server(kali_client, enable_command=args.enable_command)
-    logger.info("Starting Kali MCP server")
+    logger.info("Starting Pentagent MCP server")
     mcp.run()
 
 

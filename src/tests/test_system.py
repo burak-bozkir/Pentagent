@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Kali MCP Server - System Test Suite
+Pentagent - System Test Suite
 
 Checks environment, project structure, dependencies, and (if the server is
 running) the live API: health, tools, history, templates, scan, findings.
@@ -146,7 +146,7 @@ def test_live():
 
 
 def main():
-    print("\n" + "=" * 66 + "\n  Kali MCP Server — System Tests\n" + "=" * 66)
+    print("\n" + "=" * 66 + "\n  Pentagent — System Tests\n" + "=" * 66)
     test_environment()
     test_structure()
     test_dependencies()

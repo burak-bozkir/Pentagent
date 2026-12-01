@@ -1,13 +1,13 @@
 # Start:  docker compose up -d --build
 # Panel:  http://127.0.0.1:5001/
 services:
-  kali-mcp:
+  pentagent:
     build:
       context: .
       args:
         INSTALL_METASPLOIT: ${INSTALL_METASPLOIT:-false}
-    image: kali-mcp-server:latest
-    container_name: kali-mcp
+    image: pentagent:latest
+    container_name: pentagent
     restart: unless-stopped
     ports:
       # Default: only this machine can reach the panel. To reach it from the

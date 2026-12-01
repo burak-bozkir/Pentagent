@@ -1,5 +1,5 @@
 @echo off
-REM Kali MCP API Server Launcher for Windows
+REM Pentagent API Server Launcher for Windows
 
 setlocal
 set API_PORT=%1

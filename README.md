@@ -1,14 +1,16 @@
-# 🛡️ Kali MCP Server
+# 🛡️ Pentagent
 
-[![tests](https://github.com/burak-bozkir/kali-mcp-server/actions/workflows/tests.yml/badge.svg)](https://github.com/burak-bozkir/kali-mcp-server/actions/workflows/tests.yml)
+[![tests](https://github.com/burak-bozkir/pentagent/actions/workflows/tests.yml/badge.svg)](https://github.com/burak-bozkir/pentagent/actions/workflows/tests.yml)
 
 > An interactive penetration-testing dashboard and **Model Context Protocol (MCP)** server that wraps common Kali Linux security tools behind a clean web UI and an AI-agent-ready API.
 
+<sub>Formerly **Kali MCP Server** (`kali-mcp-server`).</sub>
+
 <p align="center">
-  <img src="docs/screenshot-dashboard.png" alt="Kali MCP Server dashboard" width="900">
+  <img src="docs/screenshot-dashboard.png" alt="Pentagent dashboard" width="900">
 </p>
 
-Kali MCP Server turns a set of command-line security tools (nmap, sqlmap, gobuster, nikto, hydra, and more) into a single, modern application. You can drive scans from a real-time web dashboard **or** expose the same tools to an AI assistant through MCP — the raw tool output is parsed into structured, risk-rated findings and can be exported to a professional PDF report.
+Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, nikto, hydra, and more) into a single, modern application. You can drive scans from a real-time web dashboard **or** expose the same tools to an AI assistant through MCP — the raw tool output is parsed into structured, risk-rated findings and can be exported to a professional PDF report.
 
 ---
 
@@ -43,8 +45,8 @@ Kali MCP Server turns a set of command-line security tools (nmap, sqlmap, gobust
 
 ```bash
 # 0. get the code
-git clone https://github.com/burak-bozkir/kali-mcp-server.git
-cd kali-mcp-server
+git clone https://github.com/burak-bozkir/pentagent.git
+cd pentagent
 
 # 1. (recommended) create a virtual environment
 python3 -m venv .venv
@@ -94,9 +96,9 @@ KALI_BIND=0.0.0.0 INSTALL_METASPLOIT=true docker compose up -d --build
 ```json
 {
   "mcpServers": {
-    "kali": {
+    "pentagent": {
       "command": "docker",
-      "args": ["exec", "-i", "kali-mcp", "python3", "src/backend/mcp_server.py",
+      "args": ["exec", "-i", "pentagent", "python3", "src/backend/mcp_server.py",
                "--server", "http://127.0.0.1:5001"]
     }
   }
@@ -149,7 +151,7 @@ Set via environment variables (see [`.env.example`](.env.example)):
 ## 📁 Project Structure
 
 ```
-kali-mcp-server/
+pentagent/
 ├── src/
 │   ├── backend/
 │   │   ├── kali_server.py      # Main unified server (run this)
@@ -186,10 +188,10 @@ Add this to `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desk
 ```json
 {
   "mcpServers": {
-    "kali": {
+    "pentagent": {
       "command": "C:\\path\\to\\python.exe",
       "args": [
-        "C:\\path\\to\\kali-mcp-server\\src\\backend\\mcp_server.py",
+        "C:\\path\\to\\pentagent\\src\\backend\\mcp_server.py",
         "--server", "http://<kali-ip>:5001"
       ]
     }
