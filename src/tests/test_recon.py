@@ -109,6 +109,58 @@ def test_commands_and_plan():
     check("plan: nikto off", [s["tool"] for s in recon.plan_web_steps([http], opts)] == ["gobuster"])
 
 
+def test_flow_steps():
+    print("\nflow steps (user-ordered)")
+    opts, err = recon.normalize_options({"target": "10.0.0.5"})
+    check("no steps → legacy chain", not err and [s["tool"] for s in opts["steps"]] == ["nmap", "gobuster", "nikto"], opts.get("steps"))
+    check("legacy nmap args", opts["steps"][0]["args"] == "-sV -T4 -Pn", opts["steps"][0])
+    opts, _ = recon.normalize_options({"target": "h", "run_gobuster": False})
+    check("legacy run_gobuster off", [s["tool"] for s in opts["steps"]] == ["nmap", "nikto"])
+
+    opts, err = recon.normalize_options({"target": "h", "steps": [
+        {"tool": "nmap", "args": "-sV -p 80"}, "wpscan", {"tool": "dirb", "wordlist": "/w/x.txt"}, "enum4linux"]})
+    check("custom order kept", not err and [s["tool"] for s in opts["steps"]] == ["nmap", "wpscan", "dirb", "enum4linux"], err)
+    check("default args filled", opts["steps"][3]["args"] == "-a" and opts["steps"][0]["args"] == "-sV -p 80")
+    check("wordlist only on wordlist tools", opts["steps"][2]["wordlist"] == "/w/x.txt" and "wordlist" not in opts["steps"][1])
+    _, e = recon.normalize_options({"target": "h", "steps": [{"tool": "gobuster"}]})
+    check("gobuster default wordlist", e is None)
+    for bad in ([], [{"tool": "hydra"}], [{"tool": "nmap", "args": "-sV; id"}],
+                [{"tool": "gobuster", "wordlist": "/x y"}], ["nmap"] * (recon.MAX_FLOW_STEPS + 1), "nmap"):
+        _, e = recon.normalize_options({"target": "h", "steps": bad})
+        check(f"rejects steps={str(bad)[:40]}", e is not None)
+
+    web = {"url": "https://10.0.0.5:8443", "scheme": "https"}
+    st = {s["tool"]: s for s in recon.normalize_steps(["nmap", "gobuster", "dirb", "nikto", "wpscan", "sqlmap", "enum4linux"])[0]}
+    o = {"ports": "1-1000"}
+    cmds = {
+        "nmap": ("nmap -sV -T4 -Pn -p 1-1000 10.0.0.5", None),
+        "enum4linux": ("enum4linux -a 10.0.0.5", None),
+        "gobuster": (f"gobuster dir -u https://10.0.0.5:8443 -w {recon.DEFAULT_WORDLIST} -k -t 30", web),
+        "dirb": (f"dirb https://10.0.0.5:8443 {recon.DEFAULT_WORDLIST}", web),
+        "nikto": ("nikto -h https://10.0.0.5:8443", web),
+        "wpscan": ("wpscan --url https://10.0.0.5:8443 --disable-tls-checks", web),
+        "sqlmap": ("sqlmap -u https://10.0.0.5:8443 --batch --crawl=2", web),
+    }
+    for tool, (want, w) in cmds.items():
+        got = recon.build_step_command(st[tool], "10.0.0.5", w, o)
+        check(f"{tool} step command", got == want, got)
+    st2 = {s["tool"]: s for s in recon.normalize_steps(["ffuf", "feroxbuster", "nuclei", "smbmap", "subfinder", "rustscan"])[0]}
+    more = {
+        "ffuf": (f"ffuf -u https://10.0.0.5:8443/FUZZ -w {recon.DEFAULT_WORDLIST} -json -noninteractive", web),
+        "feroxbuster": (f"feroxbuster -u https://10.0.0.5:8443 -w {recon.DEFAULT_WORDLIST} --no-state -q -k -d 2", web),
+        "nuclei": ("nuclei -u https://10.0.0.5:8443 -jsonl -silent -nc", web),
+        "smbmap": ("smbmap -H 10.0.0.5", None),
+        "subfinder": ("subfinder -d 10.0.0.5 -silent", None),
+        "rustscan": ("rustscan -a 10.0.0.5 -g --ulimit 5000", None),
+    }
+    for tool, (want, w) in more.items():
+        got = recon.build_step_command(st2[tool], "10.0.0.5", w, {})
+        check(f"{tool} step command", got == want, got)
+    check("is_ip", recon.is_ip("10.0.0.5") and recon.is_ip("[::1]") and not recon.is_ip("example.com"))
+    check("every flow tool has a builder", set(recon.FLOW_TOOLS) == set(recon._BUILDERS))
+    check("default web target", recon.default_web_target("::1")["url"] == "http://[::1]")
+
+
 def test_aggregation():
     print("\nsummarize / combined_findings")
     steps = [recon.new_step(0, "nmap", "h", "nmap h"), recon.new_step(1, "nikto", "http://h", "nikto")]
@@ -132,6 +184,7 @@ def main():
     test_web_targets()
     test_validation()
     test_commands_and_plan()
+    test_flow_steps()
     test_aggregation()
     print(f"\n  Passed: {len(passed)}   Failed: {len(failed)}")
     for f in failed:

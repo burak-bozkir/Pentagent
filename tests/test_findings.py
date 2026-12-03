@@ -223,7 +223,8 @@ class TestSqlmap:
 class TestParseFindings:
     def test_registered_parsers(self):
         assert set(findings.PARSERS) == {"nmap", "nikto", "gobuster", "dirb", "sqlmap",
-                                         "hydra", "wpscan", "enum4linux"}
+                                         "hydra", "wpscan", "enum4linux", "nuclei", "ffuf",
+                                         "feroxbuster", "smbmap", "subfinder", "rustscan"}
 
     def test_dispatch_by_tool_name_is_case_insensitive(self):
         res = findings.parse_findings(" NMAP ", "", NMAP_OUTPUT)

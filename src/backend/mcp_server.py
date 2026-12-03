@@ -206,18 +206,6 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         return run("api/tools/sqlmap", {"url": url, "data": data, "additional_args": additional_args}, timeout)
 
     @mcp.tool()
-    def metasploit_run(module: str, options: Optional[Dict[str, Any]] = None, timeout: int = 0) -> Dict[str, Any]:
-        """
-        Execute a Metasploit module.
-
-        Args:
-            module: The Metasploit module path
-            options: Dictionary of module options
-            timeout: Max run time in seconds (0 = server default for this tool, e.g. gobuster/nikto 1800). Long scans return a scan_id; use scan_status.
-        """
-        return run("api/tools/metasploit", {"module": module, "options": options or {}}, timeout)
-
-    @mcp.tool()
     def hydra_attack(target: str, service: str, username: str = "", username_file: str = "",
                      password: str = "", password_file: str = "", additional_args: str = "",
                      timeout: int = 0) -> Dict[str, Any]:
@@ -279,6 +267,111 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         return run("api/tools/enum4linux", {"target": target, "additional_args": additional_args}, timeout)
 
     @mcp.tool()
+    def nuclei_scan(url: str, severity: str = "", tags: str = "", additional_args: str = "",
+                    timeout: int = 0) -> Dict[str, Any]:
+        """
+        Execute Nuclei template-based vulnerability scanner on a URL.
+
+        Args:
+            url: The target URL (e.g. http://10.0.0.5)
+            severity: Optional severity filter, e.g. "critical,high,medium"
+            tags: Optional template tags, e.g. "cve,exposure,misconfig"
+            additional_args: Additional nuclei arguments (e.g. -rl 50)
+            timeout: Max run time in seconds (0 = server default, 1800). Long scans return a scan_id; use scan_status.
+        """
+        return run("api/tools/nuclei", {"url": url, "severity": severity, "tags": tags,
+                                        "additional_args": additional_args}, timeout)
+
+    @mcp.tool()
+    def ffuf_fuzz(url: str, mode: str = "dir", wordlist: str = "", domain: str = "",
+                  additional_args: str = "", timeout: int = 0) -> Dict[str, Any]:
+        """
+        Execute ffuf web fuzzer.
+
+        Modes:
+          dir:       paths / files / parameters. Put FUZZ where the words go
+                     (http://host/FUZZ, http://host/?id=FUZZ); without FUZZ, /FUZZ is appended.
+          vhost:     virtual hosts on the same server: sends Host: FUZZ.<domain> and adds -ac
+                     (auto-calibration) unless you pass your own filter (-fs, -fw, ...).
+                     Best for lab boxes. url may be an IP when domain is given.
+          subdomain: requests http://FUZZ.<domain> (names must resolve in DNS).
+
+        Args:
+            url: The target URL (or domain for vhost / subdomain)
+            mode: dir | vhost | subdomain
+            wordlist: Path to wordlist file ("" = dirb/common.txt for dir,
+                seclists subdomains-top1million-5000.txt for vhost / subdomain)
+            domain: vhost mode only: the site's domain when url is an IP, e.g. site.thm
+            additional_args: Additional ffuf arguments (e.g. -mc all -fc 404 -e .php)
+            timeout: Max run time in seconds (0 = server default, 1800). Long scans return a scan_id; use scan_status.
+        """
+        data = {"url": url, "mode": mode, "domain": domain, "additional_args": additional_args}
+        if wordlist:
+            data["wordlist"] = wordlist
+        return run("api/tools/ffuf", data, timeout)
+
+    @mcp.tool()
+    def feroxbuster_scan(url: str, wordlist: str = "/usr/share/wordlists/dirb/common.txt",
+                         additional_args: str = "", timeout: int = 0) -> Dict[str, Any]:
+        """
+        Execute Feroxbuster recursive content discovery.
+
+        Args:
+            url: The target URL
+            wordlist: Path to wordlist file
+            additional_args: Additional feroxbuster arguments (e.g. -d 2 -x php,txt)
+            timeout: Max run time in seconds (0 = server default, 1800). Long scans return a scan_id; use scan_status.
+        """
+        return run("api/tools/feroxbuster", {"url": url, "wordlist": wordlist,
+                                             "additional_args": additional_args}, timeout)
+
+    @mcp.tool()
+    def smbmap_scan(target: str, username: str = "", password: str = "", domain: str = "",
+                    additional_args: str = "", timeout: int = 0) -> Dict[str, Any]:
+        """
+        Execute SMBMap to list SMB shares and their permissions (READ / WRITE).
+        Without credentials it tries a null / guest session.
+
+        Args:
+            target: The target IP or hostname
+            username: Optional username
+            password: Optional password
+            domain: Optional domain / workgroup
+            additional_args: Additional smbmap arguments (e.g. -r to list share contents)
+            timeout: Max run time in seconds (0 = server default, 600). Long scans return a scan_id; use scan_status.
+        """
+        return run("api/tools/smbmap", {"target": target, "username": username, "password": password,
+                                        "domain": domain, "additional_args": additional_args}, timeout)
+
+    @mcp.tool()
+    def subfinder_enum(domain: str, additional_args: str = "", timeout: int = 0) -> Dict[str, Any]:
+        """
+        Execute Subfinder passive subdomain discovery on a domain (not an IP).
+
+        Args:
+            domain: The root domain, e.g. example.com
+            additional_args: Additional subfinder arguments (e.g. -all -recursive)
+            timeout: Max run time in seconds (0 = server default, 600). Long scans return a scan_id; use scan_status.
+        """
+        return run("api/tools/subfinder", {"domain": domain, "additional_args": additional_args}, timeout)
+
+    @mcp.tool()
+    def rustscan_scan(target: str, ports: str = "", additional_args: str = "--ulimit 5000",
+                      timeout: int = 0) -> Dict[str, Any]:
+        """
+        Execute RustScan fast port discovery (open ports only, no service detection).
+        Follow up with nmap_scan(-sV) on the ports it finds.
+
+        Args:
+            target: The target IP or hostname
+            ports: Optional port list or range, e.g. "1-65535" or "22,80,443"
+            additional_args: Additional rustscan arguments
+            timeout: Max run time in seconds (0 = server default, 600). Long scans return a scan_id; use scan_status.
+        """
+        return run("api/tools/rustscan", {"target": target, "ports": ports,
+                                          "additional_args": additional_args}, timeout)
+
+    @mcp.tool()
     def scan_status(scan_id: str, wait: int = 0) -> Dict[str, Any]:
         """
         Get the status/result of a scan started by any *_scan tool that returned
@@ -319,7 +412,9 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         steps = [{k: s.get(k) for k in ("index", "tool", "target", "status", "note",
                                          "duration", "history_id", "summary")}
                  for s in wf.get("steps", [])]
-        nmap = next((s for s in wf.get("steps", []) if s.get("tool") == "nmap"), {})
+        # Open ports: from the last nmap step, else the last rustscan step
+        found = [s for s in wf.get("steps", []) if s.get("tool") in ("nmap", "rustscan") and s.get("ports")]
+        nmap = next((s for s in reversed(found) if s.get("tool") == "nmap"), found[-1] if found else {})
         return {
             "workflow_id": wf.get("id"),
             "target": wf.get("target"),
@@ -344,14 +439,16 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         wordlist: str = "/usr/share/wordlists/dirb/common.txt",
         max_web_targets: int = 5,
         step_timeout: int = 0,
+        steps: str = "",
         wait: bool = True,
         max_wait: int = 0,
     ) -> Dict[str, Any]:
         """
         Run a chained recon workflow on ONE host: nmap -sV first, then gobuster
         and/or nikto automatically on every web port nmap discovers
-        (http/https, e.g. 80, 443, 8080). Use this instead of calling nmap,
-        gobuster and nikto one by one. Only scan hosts you are authorized to test.
+        (http/https, e.g. 80, 443, 8080), or any custom ordered chain via `steps`.
+        Use this instead of calling the tools one by one. Only scan hosts you are
+        authorized to test.
 
         Args:
             target: A single IP or hostname (no URL, no CIDR), e.g. 10.0.0.5
@@ -363,6 +460,14 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
             max_web_targets: Max number of web ports to follow up (1-20)
             step_timeout: Timeout per step in seconds (0 = each tool's server default,
                 e.g. nmap 900, gobuster/nikto 1800)
+            steps: Optional ordered, comma-separated tool list that replaces the
+                default chain, e.g. "rustscan,nmap,feroxbuster,nuclei". Host tools
+                (rustscan, nmap, enum4linux, smbmap, subfinder) run once on the target;
+                web tools (gobuster, dirb, ffuf, feroxbuster, nikto, nuclei, wpscan,
+                sqlmap) run on every web port the last nmap/rustscan step found.
+                rustscan hands its open ports to the next nmap step; subfinder is
+                skipped when the target is an IP. nmap uses "-sV " + nmap_args;
+                gobuster/dirb/ffuf/feroxbuster use wordlist.
             wait: If True, block until the workflow finishes (or max_wait passes)
             max_wait: Seconds to wait when wait=True (0 = client timeout minus a margin)
 
@@ -377,6 +482,18 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         }
         if step_timeout and step_timeout > 0:
             data["step_timeout"] = step_timeout
+        if steps.strip():
+            flow = []
+            for tool in (t.strip().lower() for t in steps.split(",")):
+                if not tool:
+                    continue
+                item = {"tool": tool}
+                if tool == "nmap":
+                    item["args"] = f"-sV {nmap_args}".strip()
+                elif tool in ("gobuster", "dirb", "ffuf", "feroxbuster"):
+                    item["wordlist"] = wordlist
+                flow.append(item)
+            data["steps"] = flow
         started = kali_client.safe_post("api/workflows/recon", data)
         if "error" in started:
             return started

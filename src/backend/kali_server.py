@@ -18,7 +18,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -26,6 +25,7 @@ import uuid
 from collections import OrderedDict
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit, urlunsplit
 from xml.sax.saxutils import escape as _xesc
 
 from flask import Flask, jsonify, request, send_file
@@ -128,7 +128,9 @@ TOOL_STATUS_CACHE_TTL = int(os.environ.get("TOOL_STATUS_CACHE_TTL", 60))
 # request with the "timeout" field.
 _DEFAULT_TOOL_TIMEOUTS = {
     "nmap": 900, "gobuster": 1800, "dirb": 1800, "nikto": 1800, "sqlmap": 1800,
-    "wpscan": 1200, "enum4linux": 600, "hydra": 3600, "john": 3600, "metasploit": 900,
+    "wpscan": 1200, "enum4linux": 600, "hydra": 3600, "john": 3600,
+    "nuclei": 1800, "ffuf": 1800, "feroxbuster": 1800, "smbmap": 600, "subfinder": 600,
+    "rustscan": 600,
 }
 TOOL_TIMEOUTS = {t: int(os.environ.get(f"TIMEOUT_{t.upper()}", v))
                  for t, v in _DEFAULT_TOOL_TIMEOUTS.items()}
@@ -153,13 +155,18 @@ KALI_TOOLS = {
     "dirb": ("Dirb", "Web content scanner", "web"),
     "nikto": ("Nikto", "Web server scanner", "web"),
     "sqlmap": ("SQLmap", "SQL injection detection and exploitation tool", "web"),
-    "metasploit": ("Metasploit", "Penetration testing framework", "exploitation"),
     "hydra": ("Hydra", "Password cracking tool", "cracking"),
     "john": ("John the Ripper", "Hash cracking tool", "cracking"),
     "wpscan": ("WPScan", "WordPress vulnerability scanner", "web"),
     "enum4linux": ("Enum4linux", "Windows/Samba enumeration tool", "reconnaissance"),
+    "nuclei": ("Nuclei", "Template-based vulnerability scanner", "web"),
+    "ffuf": ("ffuf", "Fast web fuzzer (paths, vhosts, parameters)", "web"),
+    "feroxbuster": ("Feroxbuster", "Recursive content discovery", "web"),
+    "smbmap": ("SMBMap", "SMB share and permission enumeration", "reconnaissance"),
+    "subfinder": ("Subfinder", "Passive subdomain discovery", "reconnaissance"),
+    "rustscan": ("RustScan", "Fast port scanner", "reconnaissance"),
 }
-TOOL_BINARIES = {"metasploit": "msfconsole"}
+TOOL_BINARIES: Dict[str, str] = {}   # tool -> binary, when they differ
 
 
 class Base(DeclarativeBase):
@@ -292,7 +299,8 @@ class BaseScanRecord(db.Model):
 TOOL_MODEL_MAPPING = {
     tool: type(f"{tool.capitalize()}History", (BaseScanRecord,), {"__tablename__": f"{tool}_history"})
     for tool in ("nmap", "gobuster", "dirb", "nikto", "sqlmap", "enum4linux",
-                 "metasploit", "hydra", "john", "wpscan")
+                 "hydra", "john", "wpscan", "nuclei", "ffuf", "feroxbuster", "smbmap",
+                 "subfinder", "rustscan")
 }
 VALID_TOOLS = set(TOOL_MODEL_MAPPING)
 
@@ -962,6 +970,11 @@ def tool_route(tool: str):
 
 
 DEFAULT_WORDLIST = "/usr/share/wordlists/dirb/common.txt"
+# Subdomain / vhost names (seclists); used by ffuf in vhost and subdomain mode
+DEFAULT_DNS_WORDLIST = "/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt"
+FFUF_MODES = ("dir", "vhost", "subdomain")
+# ffuf flags that already filter responses; without one, vhost mode adds -ac
+_FFUF_FILTER_RE = re.compile(r'(?:^|\s)-(?:fs|fw|fl|fc|fr|ft|ac|acc)\b')
 
 
 @app.route("/api/command", methods=["POST"])
@@ -1053,22 +1066,6 @@ def sqlmap():
     return run_tool(p, command, "sqlmap", url, _scan_id(p))
 
 
-@tool_route("metasploit")
-def metasploit():
-    p = _params()
-    module, options = p.get("module", ""), p.get("options") or {}
-    if not module:
-        return _bad("Module parameter is required")
-    # msfconsole reads the module + options from a resource script. Each run
-    # gets its own temp file, so two runs at once don't overwrite each other.
-    script = f"use {module}\n" + "".join(f"set {k} {v}\n" for k, v in options.items()) + "exploit\n"
-    fd, resource_file = tempfile.mkstemp(prefix="mcp_msf_", suffix=".rc")
-    with os.fdopen(fd, "w") as f:
-        f.write(script)
-    return run_tool(p, f"msfconsole -q -r {resource_file}", "metasploit", module, _scan_id(p),
-                    on_done=lambda: os.path.exists(resource_file) and os.remove(resource_file))
-
-
 @tool_route("hydra")
 def hydra():
     p = _params()
@@ -1119,6 +1116,111 @@ def enum4linux():
     return run_tool(p, command, "enum4linux", target, _scan_id(p))
 
 
+@tool_route("nuclei")
+def nuclei():
+    p = _params()
+    url = p.get("url") or p.get("target", "")
+    if not url:
+        return _bad("URL parameter is required")
+    sev, tags = p.get("severity", ""), p.get("tags", "")
+    # -jsonl: one JSON record per finding (parsed by findings.parse_nuclei)
+    command = _cmd(f"nuclei -u {shell_arg(url)} -jsonl -silent -nc",
+                   sev and f"-severity {shell_arg(sev)}", tags and f"-tags {shell_arg(tags)}",
+                   p.get("additional_args", ""))
+    return run_tool(p, command, "nuclei", url, _scan_id(p))
+
+
+@tool_route("ffuf")
+def ffuf():
+    p = _params()
+    url, args = p.get("url", ""), p.get("additional_args", "")
+    mode = (p.get("mode") or "dir").strip().lower()
+    if not url:
+        return _bad("URL parameter is required")
+    if mode not in FFUF_MODES:
+        return _bad("mode must be one of: " + ", ".join(FFUF_MODES))
+    extra = ""
+    if mode == "dir":
+        # FUZZ marks where the words go; without it, fuzz the path (http://host/FUZZ)
+        if "FUZZ" not in url and "FUZZ" not in args:
+            url = url.rstrip("/") + "/FUZZ"
+        wordlist = p.get("wordlist") or DEFAULT_WORDLIST
+    else:
+        if "://" not in url:
+            url = "http://" + url
+        parts = urlsplit(url)
+        # vhost: the URL may be an IP when "domain" names the site (lab boxes
+        # often have no DNS entry): http://10.0.0.5 + Host: FUZZ.site.thm
+        domain = (p.get("domain") or "").strip().lower() if mode == "vhost" else ""
+        domain = domain or (parts.hostname or "")
+        if not domain or recon.is_ip(domain):
+            return _bad(f"{mode} mode needs a domain name (e.g. site.thm); "
+                        "pass it in the URL" + (" or in 'domain'" if mode == "vhost" else ""))
+        wordlist = p.get("wordlist") or DEFAULT_DNS_WORDLIST
+        if mode == "vhost":
+            # Same server, a different Host header per word. Unknown vhosts
+            # usually return the default page; -ac filters it out.
+            extra = _cmd(f"-H {shell_arg('Host: FUZZ.' + domain)}",
+                         "" if _FFUF_FILTER_RE.search(args) else "-ac")
+        else:
+            url = urlunsplit((parts.scheme, "FUZZ." + parts.netloc, parts.path, parts.query, ""))
+    command = _cmd(f"ffuf -u {shell_arg(url)} -w {shell_arg(wordlist)} -json -noninteractive", extra, args)
+    return run_tool(p, command, "ffuf", url, _scan_id(p))
+
+
+@tool_route("feroxbuster")
+def feroxbuster():
+    p = _params()
+    url = p.get("url", "")
+    if not url:
+        return _bad("URL parameter is required")
+    wordlist = p.get("wordlist") or DEFAULT_WORDLIST
+    # --no-state: no resume files in the working dir; -q: no progress bars
+    command = _cmd(f"feroxbuster -u {shell_arg(url)} -w {shell_arg(wordlist)} --no-state -q",
+                   "-k" if url.lower().startswith("https") else "", p.get("additional_args", ""))
+    return run_tool(p, command, "feroxbuster", url, _scan_id(p))
+
+
+@tool_route("smbmap")
+def smbmap():
+    p = _params()
+    target = p.get("target", "")
+    if not target:
+        return _bad("Target parameter is required")
+    if not validate_target(target):
+        return _bad("Invalid target format")
+    user, password, domain = p.get("username", ""), p.get("password", ""), p.get("domain", "")
+    command = _cmd(f"smbmap -H {shell_arg(target)}", user and f"-u {shell_arg(user)}",
+                   password and f"-p {shell_arg(password)}", domain and f"-d {shell_arg(domain)}",
+                   p.get("additional_args", ""))
+    return run_tool(p, command, "smbmap", target, _scan_id(p))
+
+
+@tool_route("subfinder")
+def subfinder():
+    p = _params()
+    domain = p.get("domain") or p.get("target", "")
+    if not domain:
+        return _bad("Domain parameter is required")
+    command = _cmd(f"subfinder -d {shell_arg(domain)} -silent", p.get("additional_args", ""))
+    return run_tool(p, command, "subfinder", domain, _scan_id(p))
+
+
+@tool_route("rustscan")
+def rustscan():
+    p = _params()
+    target = p.get("target", "")
+    if not target:
+        return _bad("Target parameter is required")
+    if not validate_target(target):
+        return _bad("Invalid target format")
+    ports = p.get("ports", "")
+    # -g: greppable "host -> [ports]" only, no automatic nmap run
+    command = _cmd(f"rustscan -a {shell_arg(target)} -g", ports and f"-p {shell_arg(ports)}",
+                   p.get("additional_args", "--ulimit 5000"))
+    return run_tool(p, command, "rustscan", target, _scan_id(p))
+
+
 @app.route("/health", methods=["GET"])
 def health_check():
     tools_status = get_all_tools_status()
@@ -1153,6 +1255,10 @@ def list_available_tools():
         "tools_by_category": by_category,
         "all_tools": tools_status,
         "timeouts": {**TOOL_TIMEOUTS, "default": COMMAND_TIMEOUT, "max": MAX_COMMAND_TIMEOUT},
+        # Tools a recon flow can chain (the dashboard's flow builder lists these)
+        "flow_tools": recon.FLOW_TOOLS,
+        "flow_max_steps": recon.MAX_FLOW_STEPS,
+        "default_wordlist": recon.DEFAULT_WORDLIST,
     })
 
 
@@ -1767,42 +1873,77 @@ class ReconRunner:
         self._emit("workflow_finished", {"status": status})
         logger.info(f"Recon workflow {self.id} finished: {status}")
 
+    def _add_step(self, tool: str, target: str, command: str) -> Dict[str, Any]:
+        step = recon.new_step(len(self.steps), tool, target, command)
+        self.steps.append(step)
+        return step
+
+    def _discover_web(self, nmap_step: Dict[str, Any], parsed: Dict[str, Any]):
+        """After a port-discovery step (nmap / rustscan): its web ports feed the next web steps."""
+        if nmap_step["status"] != "done":
+            self.web_targets = []
+            return
+        found = recon.web_targets_from_ports(parsed.get("ports", []), self.target,
+                                             limit=recon.HARD_MAX_WEB_TARGETS)
+        self.web_targets = found[:self.opts["max_web_targets"]]
+        notes = []
+        if len(found) > len(self.web_targets):
+            notes.append(f"{len(found)} web portu bulundu, ilk {len(self.web_targets)} tanesi "
+                         f"taranacak (max_web_targets)")
+        if not self.web_targets:
+            notes.append("Web portu bulunamadı.")
+        nmap_step["note"] = " ".join(filter(None, [nmap_step["note"]] + notes))
+        self.save()
+
     def run(self):
         try:
-            nmap_step = recon.new_step(0, "nmap", self.target, recon.build_nmap_command(self.opts))
-            self.steps.append(nmap_step)
-            self.save()
-
-            parsed = self._run_step(nmap_step)
-            if self.cancelled:
-                return self._finish("cancelled")
-            if nmap_step["status"] != "done":
-                self.error = "Nmap adımı başarısız — zincir devam ettirilmedi. " + nmap_step["note"]
-                return self._finish("failed")
-
-            found = recon.web_targets_from_ports(parsed.get("ports", []), self.target,
-                                                 limit=recon.HARD_MAX_WEB_TARGETS)
-            self.web_targets = found[:self.opts["max_web_targets"]]
-            notes = []
-            if len(found) > len(self.web_targets):
-                notes.append(f"{len(found)} web portu bulundu, ilk {len(self.web_targets)} tanesi "
-                             f"taranacak (max_web_targets)")
-            if not self.web_targets:
-                notes.append("Web portu bulunamadı — gobuster/nikto adımları yok.")
-            elif not (self.opts["run_gobuster"] or self.opts["run_nikto"]):
-                notes.append("Gobuster ve Nikto kapalı — yalnızca nmap çalıştı.")
-            nmap_step["note"] = " ".join(filter(None, [nmap_step["note"]] + notes))
-
-            for i, s in enumerate(recon.plan_web_steps(self.web_targets, self.opts), start=1):
-                self.steps.append(recon.new_step(i, s["tool"], s["target"], s["command"]))
-            self.save()
-
-            for step in self.steps[1:]:
+            discovered = False      # a port-discovery step (nmap / rustscan) has run
+            fast_ports = ""         # open ports from the last rustscan, for the next nmap
+            for item in self.opts["steps"]:
                 if self.cancelled:
                     break
-                self._run_step(step)
+                tool = item["tool"]
+                spec = recon.FLOW_TOOLS[tool]
+                if spec["scope"] == "host":
+                    if spec.get("needs_domain") and recon.is_ip(self.target):
+                        step = self._add_step(tool, self.target, "")
+                        step.update(status="skipped", note=f"{tool} bir domain ister; hedef IP adresi")
+                        self.save()
+                        continue
+                    opts = self.opts
+                    if tool == "nmap" and fast_ports and not self.opts.get("ports"):
+                        opts = {**self.opts, "ports": fast_ports}
+                    step = self._add_step(tool, self.target,
+                                          recon.build_step_command(item, self.target, None, opts))
+                    parsed = self._run_step(step)
+                    if spec.get("discovers"):
+                        discovered = True
+                        self._discover_web(step, parsed)
+                        if tool == "rustscan" and step["status"] == "done":
+                            fast_ports = ",".join(p["port"] for p in parsed.get("ports", []))
+                    continue
+                # Web step: every web port from the last discovery step, or
+                # http://<host> when the flow has none before this one
+                if not discovered and not self.web_targets:
+                    self.web_targets = [recon.default_web_target(self.target)]
+                if not self.web_targets:
+                    step = self._add_step(tool, self.target, "")
+                    step.update(status="skipped", note="Web hedefi yok — önceki port taraması web portu bulamadı")
+                    self.save()
+                    continue
+                for web in list(self.web_targets):
+                    if self.cancelled:
+                        break
+                    self._run_step(self._add_step(tool, web["url"],
+                                                  recon.build_step_command(item, self.target, web, self.opts)))
 
-            self._finish("cancelled" if self.cancelled else "completed")
+            if self.cancelled:
+                return self._finish("cancelled")
+            if not any(s["status"] == "done" for s in self.steps):
+                failed = next((s for s in self.steps if s["status"] == "failed"), None)
+                self.error = "Hiçbir adım tamamlanamadı." + (f" {failed['tool']}: {failed['note']}" if failed else "")
+                return self._finish("failed")
+            self._finish("completed")
         except Exception as e:
             logger.error(f"Recon workflow {self.id} crashed: {e}")
             logger.error(traceback.format_exc())
@@ -1842,7 +1983,7 @@ _recover_interrupted_workflows()
 @app.route("/api/workflows/recon", methods=["POST"])
 @api_errors("Server error")
 def start_recon_workflow():
-    """Start a chained recon workflow (nmap → gobuster/nikto) in the background."""
+    """Start a chained recon workflow (ordered `steps`, see recon.FLOW_TOOLS) in the background."""
     body = _params()
     opts, err = recon.normalize_options(body)
     if err:

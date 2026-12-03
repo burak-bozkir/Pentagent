@@ -19,13 +19,13 @@ Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, ni
 - **Unified single-server architecture** — the backend serves the REST API, the WebSocket stream, and the dashboard UI from one origin (port `5001`).
 - **Real-time scan streaming that survives long scans** — scans start asynchronously and their output is buffered on the server. The dashboard pulls it by offset, with WebSocket pushes for low latency, so a 30-minute gobuster run keeps streaming even if the socket drops or you reload the page. Gobuster shows a real % progress bar. A working **cancel** button kills the whole process group (not just the shell).
 - **Per-tool timeouts** — sensible defaults per tool (nmap 15 min, gobuster/nikto/sqlmap 30 min, hydra 1 h), overridable per scan from the UI/API/MCP or via `TIMEOUT_<TOOL>` env vars. A timeout keeps the partial output.
-- **Chained recon workflow** — one click (or one MCP call) runs nmap, detects every web port (http/https, 8080, 8443, ...) and follows up with gobuster and nikto automatically. In the dashboard it is the first card under Scan Templates, and each step (nmap, gobuster, nikto) takes its own parameters. You get live per-step progress, combined risk-rated findings and one PDF report for the whole run.
+- **Chained recon workflow** — build your own flow: pick tools (rustscan, nmap, enum4linux, smbmap, subfinder, gobuster, dirb, ffuf, feroxbuster, nikto, nuclei, wpscan, sqlmap) in any order, each with its own parameters and wordlist. Host tools run once on the target; web tools run on every web port the last port scan (nmap or rustscan) found (http/https, 8080, 8443, ...). A rustscan step hands its open ports to the next nmap step, and subfinder is skipped when the target is an IP. Default flow: nmap → gobuster → nikto. One click in the dashboard (or one MCP call) runs it, with live per-step progress, combined risk-rated findings and one PDF report for the whole run.
 
   <p align="center"><img src="docs/screenshot-recon.png" alt="Chained recon workflow: nmap, then gobuster and nikto on each web port" width="800"></p>
-- **Structured findings** — raw output from nmap / nikto / gobuster / dirb / sqlmap / hydra / wpscan / enum4linux is parsed into open ports and risk-rated findings (high / medium / low / info), filterable by category in the dashboard.
+- **Structured findings** — raw output from nmap / rustscan / nikto / nuclei / gobuster / dirb / ffuf / feroxbuster / sqlmap / hydra / wpscan / enum4linux / smbmap / subfinder is parsed into open ports and risk-rated findings (high / medium / low / info), filterable by category in the dashboard.
 - **Scan templates** — 8 built-in templates plus your own saved configurations, with one-click launch.
 - **PDF reports** — per-scan and summary reports with a branded layout, findings section, and full Unicode (Turkish) support.
-- **Modern UI** — responsive dashboard with a light/dark theme toggle and a live tool-availability panel.
+- **Modern UI** — a sidebar app with seven pages (overview with quick launch and live console, new scan, recon flow builder, history with a detail panel, templates, PDF reports, tools/server status), a light/dark theme and Turkish labels. Both the quick launch and the scan page show the exact command before it runs, suggest common parameters per tool and offer five popular wordlists for gobuster, dirb, ffuf, feroxbuster and john. ffuf has a mode switch (directories, vhost, subdomain) with subdomain wordlists for the name modes.
 - **MCP integration** — the same tools are exposed to AI agents (e.g. Claude Desktop) via the Model Context Protocol.
 - **Per-tool scan history** — every scan is stored in SQLite, searchable and re-openable.
 - **Safer defaults** — CORS is off (other websites can't call the API from your browser), the Flask `SECRET_KEY` is never a public default, and the arbitrary-command endpoint (`/api/command` / MCP `execute_command`) is disabled unless you turn it on.
@@ -34,9 +34,8 @@ Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, ni
 
 | Category | Tools |
 |----------|-------|
-| Reconnaissance | Nmap, Enum4linux |
-| Web | Gobuster, Dirb, Nikto, SQLmap, WPScan |
-| Exploitation | Metasploit |
+| Reconnaissance | Nmap, RustScan, Enum4linux, SMBMap, Subfinder |
+| Web | Gobuster, Dirb, ffuf, Feroxbuster, Nikto, Nuclei, SQLmap, WPScan |
 | Credential attacks | Hydra, John the Ripper |
 
 ## 🚀 Quick Start
@@ -64,7 +63,7 @@ Then open the dashboard at **http://127.0.0.1:5001/**
 
 ## 🐳 Docker (one command)
 
-No Kali host needed: the image is based on `kalilinux/kali-rolling` and ships the tools (nmap, gobuster, dirb, nikto, sqlmap, enum4linux, wpscan, hydra, john, wordlists), the Python deps and both servers.
+No Kali host needed: the image is based on `kalilinux/kali-rolling` and ships the tools (nmap, rustscan, gobuster, dirb, ffuf, feroxbuster, nikto, nuclei + its templates, sqlmap, enum4linux, smbmap, subfinder, wpscan, hydra, john, wordlists, seclists), the Python deps and both servers.
 
 ```bash
 docker compose up -d --build
@@ -83,12 +82,11 @@ docker compose down           # stop
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `KALI_BIND` | `127.0.0.1` | Host address the port is published on. `0.0.0.0` makes the panel reachable from the LAN (needed when Claude Desktop runs on another machine) |
-| `INSTALL_METASPLOIT` | `false` | `true` adds `metasploit-framework` to the image (~1.5 GB more). Rebuild after changing it |
 | `KALI_ENABLE_COMMAND`, `SECRET_KEY`, `CORS_ORIGINS`, timeouts… | as in [Configuration](#️-configuration) | Passed through to the server |
 
 ```bash
-# example: LAN access + Metasploit
-KALI_BIND=0.0.0.0 INSTALL_METASPLOIT=true docker compose up -d --build
+# example: LAN access
+KALI_BIND=0.0.0.0 docker compose up -d --build
 ```
 
 **MCP with Docker.** `mcp_server.py` is in the image as well. If Claude Desktop runs on the same machine as Docker, let it start the MCP server inside the container (no local Python needed):
@@ -119,7 +117,7 @@ Set via environment variables (see [`.env.example`](.env.example)):
 | `API_IP` | `127.0.0.1` | Bind address (`0.0.0.0` for LAN access) |
 | `DATABASE_PATH` | `scan_history.db` | SQLite scan-history database |
 | `COMMAND_TIMEOUT` | `180` | Timeout for `/api/command` and tools without their own default |
-| `TIMEOUT_<TOOL>` | per tool | e.g. `TIMEOUT_GOBUSTER=3600` (defaults: nmap 900, gobuster/dirb/nikto/sqlmap 1800, wpscan 1200, enum4linux 600, hydra/john 3600, metasploit 900) |
+| `TIMEOUT_<TOOL>` | per tool | e.g. `TIMEOUT_GOBUSTER=3600` (defaults: nmap 900, gobuster/dirb/nikto/sqlmap/nuclei/ffuf/feroxbuster 1800, wpscan 1200, enum4linux/smbmap/subfinder/rustscan 600, hydra/john 3600) |
 | `MAX_COMMAND_TIMEOUT` | `14400` | Upper limit for any requested timeout |
 | `MAX_CONCURRENT_WORKFLOWS` | `2` | Recon workflows allowed to run at the same time |
 | `TOOL_STATUS_CACHE_TTL` | `60` | Tool-availability cache lifetime (s) |
@@ -173,7 +171,7 @@ pentagent/
 
 ## 🤖 MCP Integration (Claude Desktop)
 
-`src/backend/mcp_server.py` is a stdio MCP server that exposes each tool as an MCP tool (`nmap_scan`, `sqlmap_scan`, `gobuster_scan`, `hydra_attack`, …), plus the chained workflow tools `recon_workflow`, `recon_status` and `recon_cancel`. Every scan tool takes an optional `timeout`. If a scan outlasts one MCP request (~5 min), the tool returns `status: "running"` with a `scan_id` while the scan keeps going on Kali. The agent then calls `scan_status(scan_id, wait=…)` for the output and parsed findings, or `scan_cancel(scan_id)`. With `recon_workflow` an agent runs a full first-pass recon of a host in one call. It gets back a compact result (open ports, web targets, per-step status, top findings) instead of raw tool output. It does **not** run the tools itself — it forwards them over HTTP to the REST API (`kali_server.py`). Two processes cooperate:
+`src/backend/mcp_server.py` is a stdio MCP server that exposes each tool as an MCP tool (`nmap_scan`, `rustscan_scan`, `gobuster_scan`, `ffuf_fuzz`, `feroxbuster_scan`, `nuclei_scan`, `smbmap_scan`, `subfinder_enum`, `sqlmap_scan`, `hydra_attack`, …), plus the chained workflow tools `recon_workflow`, `recon_status` and `recon_cancel`. Every scan tool takes an optional `timeout`. If a scan outlasts one MCP request (~5 min), the tool returns `status: "running"` with a `scan_id` while the scan keeps going on Kali. The agent then calls `scan_status(scan_id, wait=…)` for the output and parsed findings, or `scan_cancel(scan_id)`. With `recon_workflow` an agent runs a full first-pass recon of a host in one call (optionally with its own ordered `steps`, e.g. `"rustscan,nmap,feroxbuster,nuclei"`). It gets back a compact result (open ports, web targets, per-step status, top findings) instead of raw tool output. It does **not** run the tools itself — it forwards them over HTTP to the REST API (`kali_server.py`). Two processes cooperate:
 
 1. **On Kali** — run the API server, bound so the VM is reachable:
    ```bash

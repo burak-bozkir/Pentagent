@@ -6,574 +6,914 @@
     <title>Pentagent</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
     <style>
-        :root {
-            --accent: #22d3ee;
-            --accent-2: #6366f1;
-            --ok: #22c55e;
-            --warn: #f59e0b;
-            --err: #ef4444;
-            --radius: 14px;
-            --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-            --mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
-        }
-        /* Dark theme (default) */
+        /* ==================================================================
+           Tokens (dark default + light). Offline, the Google font is skipped
+           and the system font is used instead.
+           ================================================================== */
         :root, :root[data-theme="dark"] {
-            --bg: #0b1020;
-            --bg-grad: radial-gradient(1200px 600px at 15% -10%, #16233f 0%, transparent 60%), radial-gradient(1000px 500px at 100% 0%, #1b1636 0%, transparent 55%), #0b1020;
-            --surface: rgba(255,255,255,0.045);
-            --surface-2: rgba(255,255,255,0.07);
-            --border: rgba(255,255,255,0.10);
-            --border-strong: rgba(34,211,238,0.35);
-            --text: #e6eaf2;
-            --text-dim: #93a0b8;
-            --text-faint: #5f6c86;
-            --shadow: 0 10px 30px rgba(0,0,0,0.35);
-            --input-bg: rgba(255,255,255,0.04);
-            --option-bg: #141b2e;  /* dropdown list needs a solid colour */
-            color-scheme: dark;    /* native controls (dropdown, scrollbar) follow the theme */
+            --bg: #09090b; --panel: #0f0f12; --raised: #16161a; --hover: rgba(255,255,255,.025);
+            --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.12);
+            --text: #ededef; --muted: #8b8b94; --faint: #5a5a63; --code: #c4c4cc;
+            --topbar: rgba(9,9,11,.82); --scrim: rgba(0,0,0,.6);
+            --accent: #ff6b35; --accent-soft: rgba(255,107,53,.12);
+            --high: #f0524f; --med: #e8a33d; --low: #5b9cf0; --info: #6f6f78; --ok: #4cc38a;
+            --shadow: 0 24px 80px rgba(0,0,0,.55), 0 0 0 1px var(--line-2);
+            color-scheme: dark;
         }
         :root[data-theme="light"] {
-            --bg: #f3f5fb;
-            --bg-grad: radial-gradient(1200px 600px at 10% -10%, #dbeafe 0%, transparent 55%), radial-gradient(1000px 500px at 100% 0%, #ede9fe 0%, transparent 55%), #f3f5fb;
-            --surface: #ffffff;
-            --surface-2: #f7f9fd;
-            --border: #e3e8f2;
-            --border-strong: rgba(99,102,241,0.35);
-            --text: #16233f;
-            --text-dim: #55627d;
-            --text-faint: #93a0b8;
-            --shadow: 0 10px 30px rgba(20,35,63,0.08);
-            --input-bg: #f7f9fd;
-            --option-bg: #ffffff;
+            --bg: #fafafa; --panel: #ffffff; --raised: #f1f1f3; --hover: rgba(0,0,0,.02);
+            --line: rgba(0,0,0,.075); --line-2: rgba(0,0,0,.13);
+            --text: #18181b; --muted: #66666f; --faint: #a1a1aa; --code: #3f3f46;
+            --topbar: rgba(250,250,250,.85); --scrim: rgba(24,24,27,.25);
+            --accent: #e8551f; --accent-soft: rgba(232,85,31,.09);
+            --high: #d73c39; --med: #c27c12; --low: #3b74d1; --info: #8b8b94; --ok: #1e9560;
+            --shadow: 0 24px 80px rgba(0,0,0,.14), 0 0 0 1px var(--line-2);
             color-scheme: light;
-            --accent: #0891b2;
-            --accent-2: #4f46e5;
+        }
+        :root {
+            --sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+            --mono: 'Geist Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+            /* old names still used by inline styles in the script */
+            --err: var(--high); --warn: var(--med); --text-faint: var(--faint); --text-dim: var(--muted);
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html, body { height: 100%; }
-        body {
-            font-family: var(--font);
-            background: var(--bg-grad);
-            background-attachment: fixed;
-            color: var(--text);
-            min-height: 100vh;
-            font-size: 14px;
-            line-height: 1.5;
-        }
-        .wrap { max-width: 1600px; margin: 0 auto; padding: 22px; }
+        body { background: var(--bg); color: var(--text); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; font-feature-settings: "tnum"; }
+        button, input, textarea, select { font: inherit; color: inherit; }
+        ::selection { background: var(--accent-soft); }
+        svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+        *::-webkit-scrollbar { width: 9px; height: 9px; }
+        *::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 9px; }
 
-        /* Top bar */
-        .topbar {
-            display: flex; align-items: center; gap: 18px;
-            padding: 16px 20px; margin-bottom: 20px;
-            background: var(--surface); border: 1px solid var(--border);
-            border-radius: var(--radius); box-shadow: var(--shadow);
-            backdrop-filter: blur(8px);
-        }
-        .brand { display: flex; align-items: center; gap: 12px; }
-        .brand .logo {
-            width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
-            background: linear-gradient(135deg, var(--accent), var(--accent-2));
-            color: #fff; font-size: 20px; box-shadow: 0 6px 18px rgba(34,211,238,0.35);
-        }
-        .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
-        .brand .sub { font-size: 11.5px; color: var(--text-faint); font-weight: 500; }
-        .topbar-spacer { flex: 1; }
-        .health {
-            display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600;
-            padding: 8px 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
-            color: var(--text-dim);
-        }
-        .health .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); }
-        .health.up .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(34,197,94,0.18); }
-        .health.down .dot { background: var(--err); box-shadow: 0 0 0 4px rgba(239,68,68,0.18); }
-        .icon-btn {
-            width: 40px; height: 40px; border-radius: 11px; border: 1px solid var(--border);
-            background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 17px;
-            display: grid; place-items: center; transition: .2s;
-        }
-        .icon-btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+        /* ---------- shell: sidebar + top bar + views ---------- */
+        .app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+        aside { border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; }
+        .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px; text-decoration: none; color: var(--text); }
+        .mark { width: 22px; height: 22px; border-radius: 6px; background: var(--text); display: grid; place-items: center; }
+        .mark i { width: 8px; height: 8px; background: var(--bg); transform: rotate(45deg); border-radius: 1px; }
+        .brand b { font-weight: 600; font-size: 14px; letter-spacing: -.01em; }
+        .nav-l { font-size: 11px; color: var(--faint); padding: 14px 10px 6px; }
+        .nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; color: var(--muted); text-decoration: none; font-weight: 500; }
+        .nav a:hover { background: var(--raised); color: var(--text); }
+        .nav a.on { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+        .nav .n { margin-left: auto; font: 11px var(--mono); color: var(--faint); }
+        .side-foot { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 10px 2px; display: flex; flex-direction: column; gap: 8px; }
+        .health { display: flex; align-items: center; gap: 8px; font: 11.5px var(--mono); color: var(--muted); min-width: 0; }
+        .health span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .health .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: none; }
+        .health.up .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
+        .health.down .dot { background: var(--high); box-shadow: 0 0 0 3px color-mix(in srgb, var(--high) 18%, transparent); }
+        .theme { display: flex; border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+        .theme button { all: unset; cursor: pointer; flex: 1; text-align: center; font-size: 11.5px; color: var(--muted); padding: 3px 0; border-radius: 5px; }
+        .theme button.on { background: var(--raised); color: var(--text); }
+        main { min-width: 0; }
+        .top { height: 52px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 14px; padding: 0 28px; position: sticky; top: 0; background: var(--topbar); backdrop-filter: blur(10px); z-index: 5; }
+        .crumb { color: var(--muted); white-space: nowrap; } .crumb b { color: var(--text); font-weight: 500; }
+        .content { padding: 28px; max-width: 1400px; }
+        .view { display: none; }
+        .view.on { display: block; animation: fade .18s ease-out; }
+        @keyframes fade { from { opacity: 0; transform: translateY(3px); } }
+        .head { display: flex; align-items: flex-end; gap: 12px 16px; flex-wrap: wrap; margin-bottom: 22px; }
+        .head .sp { flex: 1; }
+        h1 { font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
+        .lede { color: var(--muted); margin-top: 4px; }
 
-        /* Stats */
-        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
-        .stat {
-            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-            padding: 18px; box-shadow: var(--shadow); position: relative; overflow: hidden;
-        }
-        .stat::after {
-            content: ""; position: absolute; right: -20px; top: -20px; width: 90px; height: 90px;
-            border-radius: 50%; background: radial-gradient(circle, var(--accent) 0%, transparent 70%); opacity: .10;
-        }
-        .stat .label { font-size: 12px; color: var(--text-dim); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-        .stat .value { font-size: 30px; font-weight: 700; margin-top: 6px; letter-spacing: -0.5px; }
-        .stat .value small { font-size: 15px; color: var(--text-faint); font-weight: 500; }
+        /* ---------- metrics (stats) ---------- */
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+        .stat { padding: 16px 0 16px 18px; border-left: 1px solid var(--line); min-width: 0; }
+        .stat:first-child { border-left: 0; padding-left: 0; }
+        .stat .label { font-size: 12px; color: var(--muted); }
+        .stat .value { font: 500 26px var(--sans); letter-spacing: -.03em; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .stat .value small { font: 12px var(--mono); color: var(--faint); letter-spacing: 0; }
 
-        /* Grid layout */
-        .grid { display: grid; grid-template-columns: 340px 1fr 360px; gap: 20px; align-items: start; }
-        .card {
-            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-            box-shadow: var(--shadow);
-        }
-        .card-head {
-            display: flex; align-items: center; justify-content: space-between; gap: 10px;
-            padding: 16px 18px; border-bottom: 1px solid var(--border);
-        }
-        .card-head h2 { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-        .card-body { padding: 18px; }
+        /* ---------- cards ---------- */
+        .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+        .card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); min-width: 0; }
+        .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-height: 49px; flex-wrap: wrap; }
+        .card-head h2 { font-size: 13px; font-weight: 500; }
+        .card-body { padding: 16px; }
+        .icon-btn { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+        .icon-btn:hover { color: var(--text); border-color: var(--line-2); }
+        .icon-btn svg { width: 14px; height: 14px; display: block; }
 
-        /* Form */
+        /* ---------- form ---------- */
         .field { margin-bottom: 15px; }
-        .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-dim); margin-bottom: 7px; }
-        input, select, textarea {
-            width: 100%; background: var(--input-bg); border: 1px solid var(--border); color: var(--text);
-            padding: 11px 13px; border-radius: 10px; font-size: 13.5px; font-family: var(--font); transition: .15s;
-        }
-        textarea { font-family: var(--mono); font-size: 12.5px; resize: vertical; }
-        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(34,211,238,0.15); }
-        select { cursor: pointer; }
-        /* The open list is drawn by the browser: a transparent --input-bg turns
-           it white there, and white --text on it was invisible in dark mode. */
-        select option, select optgroup { background: var(--option-bg); color: var(--text); }
-        .hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
+        .field label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
+        input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--line-2); color: var(--text); padding: 8px 10px; border-radius: 8px; font: 12.5px var(--mono); outline: none; }
+        input:focus, select:focus, textarea:focus { border-color: var(--text); box-shadow: 0 0 0 3px var(--accent-soft); }
+        input:disabled { opacity: .45; }
+        #target { font-size: 15px; padding: 11px 12px; }
+        select { cursor: pointer; font-family: var(--sans); font-size: 13px; }
+        select option, select optgroup { background: var(--panel); color: var(--text); }
+        textarea { resize: vertical; line-height: 1.5; }
+        .hint { font-size: 11.5px; color: var(--faint); margin-top: 6px; }
         .param-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-        .chip {
-            font-family: var(--mono); font-size: 11px; padding: 4px 9px; border-radius: 7px; cursor: pointer;
-            background: var(--surface-2); border: 1px solid var(--border); color: var(--accent); transition: .15s;
-        }
-        .chip:hover { border-color: var(--accent); }
-        .chip b { color: var(--text); font-weight: 600; }
-
-        .btn {
-            width: 100%; border: none; border-radius: 11px; padding: 13px; font-size: 14px; font-weight: 700;
-            cursor: pointer; font-family: var(--font); transition: .18s; display: flex; align-items: center; justify-content: center; gap: 9px;
-        }
-        .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 8px 20px rgba(34,211,238,0.30); }
-        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(34,211,238,0.40); }
-        .btn-primary:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
-        .btn-danger { background: rgba(239,68,68,0.12); color: var(--err); border: 1px solid rgba(239,68,68,0.4); }
-        .btn-danger:hover { background: rgba(239,68,68,0.22); }
-
-        .spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+        .chip { font: 11.5px var(--mono); padding: 3px 8px; border-radius: 6px; cursor: pointer; border: 1px solid var(--line); color: var(--muted); }
+        .chip:hover { color: var(--text); border-color: var(--line-2); }
+        .chip b { color: var(--text); font-weight: 500; }
+        .chip.on { border-color: var(--text); color: var(--text); background: var(--raised); }
+        .btn { width: 100%; border: 1px solid transparent; border-radius: 8px; height: 38px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 9px; font-family: var(--sans); }
+        .btn-primary { background: var(--text); color: var(--bg); }
+        .btn-primary:hover { opacity: .9; }
+        .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-danger { background: transparent; color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); }
+        .btn-danger:hover { background: color-mix(in srgb, var(--high) 8%, transparent); }
+        .spinner { width: 13px; height: 13px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
-
-        /* Status message */
-        .status { margin-top: 14px; padding: 11px 13px; border-radius: 10px; font-size: 12.5px; font-weight: 500; display: none; }
+        .status { margin-top: 12px; padding: 9px 12px; border-radius: 8px; font: 12px var(--mono); display: none; background: var(--raised); }
         .status.show { display: block; }
-        .status.info { background: rgba(34,211,238,0.10); border: 1px solid var(--border-strong); color: var(--accent); }
-        .status.error { background: rgba(239,68,68,0.10); border: 1px solid rgba(239,68,68,0.4); color: var(--err); }
-        .status.ok { background: rgba(34,197,94,0.10); border: 1px solid rgba(34,197,94,0.4); color: var(--ok); }
-
-        /* Progress */
-        .progress { margin-top: 14px; height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; display: none; border: 1px solid var(--border); }
+        .status.info { color: var(--muted); }
+        .status.error { color: var(--high); }
+        .status.ok { color: var(--ok); }
+        .progress { margin-top: 12px; height: 2px; background: var(--line); overflow: hidden; display: none; }
         .progress.show { display: block; }
-        .progress .fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s ease; }
-        /* unknown progress (most tools don't report a %) — a moving stripe instead of a fake number */
-        .progress.indet .fill { width: 30% !important; transition: none; animation: indet 1.6s ease-in-out infinite; }
+        .progress .fill { height: 100%; width: 0%; background: var(--accent); transition: width .3s ease; }
+        .progress.indet .fill { width: 30% !important; transition: none; animation: indet 1.5s ease-in-out infinite; }
         @keyframes indet { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
 
-        /* Tabs */
-        .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-        .tab {
-            font-size: 12.5px; font-weight: 600; padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap;
-            color: var(--text-dim); border: 1px solid transparent; transition: .15s;
-        }
-        .tab.active { background: var(--surface-2); color: var(--accent); border-color: var(--border); }
+        /* ---------- tabs + live console ---------- */
+        .tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+        .tab { padding: 4px 10px; border-radius: 6px; color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
+        .tab:hover { color: var(--text); }
+        .tab.active { background: var(--raised); color: var(--text); }
         .tab-panel { display: none; }
         .tab-panel.active { display: block; }
-
-        /* Console */
-        .console {
-            font-family: var(--mono); font-size: 12.5px; line-height: 1.6; background: #060912; color: #cdd6e4;
-            border-radius: 11px; padding: 14px; height: 460px; overflow-y: auto; border: 1px solid var(--border);
-            white-space: pre-wrap; word-break: break-word;
-        }
-        :root[data-theme="light"] .console { background: #0b1020; }
-        .console .line { display: block; }
-        .console .line.err { color: #fca5a5; }
-        .console .line.sys { color: #7dd3fc; }
-        .console .line.done { color: #86efac; }
-        .console .empty { color: var(--text-faint); font-family: var(--font); }
-        .console::-webkit-scrollbar, .list::-webkit-scrollbar, .console-detail::-webkit-scrollbar { width: 9px; }
-        .console::-webkit-scrollbar-thumb, .list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 9px; }
-
-        /* Detail */
-        .console-detail {
-            font-family: var(--mono); font-size: 12px; line-height: 1.55; background: #060912; color: #cdd6e4;
-            border-radius: 10px; padding: 12px; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin-top: 6px;
-        }
-        .badge { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-        .badge.ok { background: rgba(34,197,94,0.15); color: var(--ok); }
-        .badge.err { background: rgba(239,68,68,0.15); color: var(--err); }
-
-        /* History list */
-        .list { display: flex; flex-direction: column; gap: 9px; max-height: 640px; overflow-y: auto; padding-right: 4px; }
-        .hist {
-            background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--text-faint);
-            border-radius: 10px; padding: 11px 13px; cursor: pointer; transition: .15s;
-        }
-        .hist:hover { border-color: var(--border-strong); transform: translateX(2px); }
-        .hist.ok { border-left-color: var(--ok); }
-        .hist.err { border-left-color: var(--err); }
-        .hist.active { background: var(--surface); border-color: var(--accent); }
-        .hist .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-        .hist .tool { font-weight: 700; font-size: 13px; text-transform: capitalize; }
-        .hist .cmd { font-family: var(--mono); font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .hist .meta { font-size: 10.5px; color: var(--text-faint); margin-top: 4px; }
-        .empty-state { color: var(--text-faint); font-size: 13px; text-align: center; padding: 30px 10px; }
-
-        /* Tools status strip */
-        .tools-strip { margin-top: 20px; }
-        .tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-        .tool-pill {
-            display: flex; align-items: center; gap: 9px; padding: 11px 13px; border-radius: 11px;
-            background: var(--surface-2); border: 1px solid var(--border);
-        }
-        .tool-pill .st { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--text-faint); }
-        .tool-pill.on .st { background: var(--ok); box-shadow: 0 0 0 3px rgba(34,197,94,0.16); }
-        .tool-pill.off .st { background: var(--err); }
-        .tool-pill .nm { font-size: 12.5px; font-weight: 600; }
-        .tool-pill .ds { font-size: 10.5px; color: var(--text-faint); }
-
-        /* Templates */
-        .tpl-scroll { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(210px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 6px; }
-        @media (max-width: 900px) { .tpl-scroll { grid-auto-flow: row; grid-auto-columns: unset; grid-template-columns: 1fr; } }
-        .tpl {
-            background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 13px;
-            display: flex; flex-direction: column; gap: 7px; transition: .15s; position: relative;
-        }
-        .tpl:hover { border-color: var(--border-strong); }
-        .tpl .thead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-        .tpl .tname { font-weight: 700; font-size: 13px; line-height: 1.25; }
-        .tpl .ttool { font-family: var(--mono); font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: rgba(34,211,238,0.12); color: var(--accent); text-transform: uppercase; flex-shrink: 0; }
-        .tpl .tdesc { font-size: 11.5px; color: var(--text-dim); line-height: 1.4; min-height: 32px; }
-        .tpl .tparams { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tpl .tactions { display: flex; gap: 6px; margin-top: 2px; }
-        .tpl .tbtn { flex: 1; font-size: 11.5px; font-weight: 600; padding: 7px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; transition: .15s; }
-        .tpl .tbtn:hover { border-color: var(--accent); color: var(--accent); }
-        .tpl .tbtn.run { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border: none; }
-        .tpl .tbtn.run:hover { color: #fff; opacity: .92; }
-        .tpl .tdel { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 6px; border: none; background: transparent; color: var(--text-faint); cursor: pointer; font-size: 13px; opacity: .5; transition: .15s; }
-        .tpl:hover .tdel { opacity: 1; }
-        .tpl .tdel:hover { color: var(--err); }
-        .tpl .tbadge { font-size: 9.5px; color: var(--text-faint); font-weight: 600; }
-
-        /* Modal */
-        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
-        .modal-overlay.show { display: flex; }
-        .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); width: 100%; max-width: 440px; }
-        :root[data-theme="dark"] .modal, :root:not([data-theme="light"]) .modal { background: #141b2e; }
-        .modal-head { padding: 16px 18px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 15px; }
-        .modal-body { padding: 18px; }
-        .modal-foot { padding: 14px 18px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; }
-        .btn-sm { padding: 9px 16px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
-        .btn-sm.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border: none; }
-
-        /* Findings view */
-        .f-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-        .f-kpi { background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 12px; text-align: center; }
-        .f-kpi .n { font-size: 24px; font-weight: 700; }
-        .f-kpi .l { font-size: 10.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .03em; margin-top: 2px; }
-        /* Findings tab: category filter chips */
-        .fchips { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 14px; }
-        .fchip { font-size: 12px; font-weight: 600; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-dim); cursor: pointer; font-family: var(--font); transition: .15s; }
-        .fchip:hover { border-color: var(--border-strong); }
-        .fchip b { color: var(--text); margin-left: 4px; }
-        .fchip .d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-        .fchip.on { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px rgba(34,211,238,.12); }
-        /* Finding rows: risk stripe on the left, click to open the detail */
-        .frow { border: 1px solid var(--border); border-left: 3px solid var(--text-faint); border-radius: 0 10px 10px 0; background: var(--surface-2); padding: 11px 13px; margin-bottom: 8px; }
-        .frow.high { border-left-color: var(--err); } .frow.medium { border-left-color: var(--warn); }
-        .frow.low { border-left-color: var(--ok); } .frow.info { border-left-color: var(--accent); }
-        .frow.has-more { cursor: pointer; }
-        .frow .top { display: flex; align-items: center; gap: 9px; }
-        .frow .t { font-weight: 600; font-size: 13px; word-break: break-word; }
-        .frow .src { font-family: var(--mono); font-size: 11px; color: var(--text-faint); white-space: nowrap; }
-        .frow .sp { flex: 1; }
-        .frow .chev { color: var(--text-faint); font-size: 10px; transition: .15s; }
-        .frow.open .chev { transform: rotate(180deg); }
-        .frow .more { display: none; margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--border); font-size: 12px; color: var(--text-dim); line-height: 1.55; word-break: break-word; }
-        .frow.open .more { display: block; }
-        /* Open ports as cards */
-        .pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
-        .pcard { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 10px 12px; min-width: 0; }
-        .pcard .ph { display: flex; align-items: center; gap: 6px; }
-        .pcard .pp { font-family: var(--mono); font-weight: 700; color: var(--accent); font-size: 13px; }
-        .pcard .ps { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .pcard .sev { margin-left: auto; }
-        .pcard .pv { font-family: var(--mono); font-size: 11px; color: var(--text-dim); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .f-title { font-size: 13px; font-weight: 700; color: var(--accent); margin: 16px 0 9px; }
-        .f-title:first-child { margin-top: 0; }
-        .sev { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
-        .sev.high { background: rgba(239,68,68,.15); color: var(--err); }
-        .sev.medium { background: rgba(245,158,11,.15); color: var(--warn); }
-        .sev.low { background: rgba(34,197,94,.14); color: var(--ok); }
-        .sev.info { background: rgba(34,211,238,.12); color: var(--accent); }
-
-        /* Recon workflow */
-        .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-        .row2 label { font-size: 11px; }
-        .wf-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-        .wf-head .wt { font-weight: 700; font-size: 15px; font-family: var(--mono); }
-        .wf-head .wm { font-size: 11.5px; color: var(--text-faint); }
-        .wf-head .sp { flex: 1; }
-        .wst { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 6px; white-space: nowrap; text-transform: uppercase; letter-spacing: .02em; }
-        .wst.pending, .wst.skipped { background: var(--surface-2); color: var(--text-faint); border: 1px solid var(--border); }
-        .wst.running { background: rgba(34,211,238,.14); color: var(--accent); }
-        .wst.done, .wst.completed { background: rgba(34,197,94,.14); color: var(--ok); }
-        .wst.failed { background: rgba(239,68,68,.15); color: var(--err); }
-        .wst.cancelled { background: rgba(245,158,11,.15); color: var(--warn); }
-        .web-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
-        .web-chips .chip { cursor: default; }
-        /* Workflow steps as cards + overall progress bar */
-        .rflow { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-        .rstep { border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); padding: 11px 12px; min-width: 0; }
-        .rstep.click { cursor: pointer; } .rstep.click:hover { border-color: var(--border-strong); }
-        .rstep.done { border-color: rgba(34,197,94,.45); }
-        .rstep.running { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(34,211,238,.12); }
-        .rstep.failed { border-color: rgba(239,68,68,.5); }
-        .rstep.skipped, .rstep.cancelled, .rstep.pending { opacity: .65; }
-        .rstep .rn { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--text-faint); font-family: var(--mono); }
-        .rstep .rt { font-weight: 700; font-size: 13px; margin: 4px 0 2px; text-transform: capitalize; }
-        .rstep .rg { font-family: var(--mono); font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .rstep .rm { font-size: 11px; color: var(--text-faint); margin-top: 3px; }
-        .rbar { height: 5px; border-radius: 5px; background: var(--surface-2); margin: 14px 0 6px; overflow: hidden; }
-        .rbar div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .3s; }
-        .wf-list .hist .cmd { white-space: normal; }
-
-        /* Middle card: scan context bar */
-        .ctx { display: none; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+        .tab .cnt { font: 11px var(--mono); color: var(--faint); margin-left: 5px; }
+        .tab .cnt:empty { display: none; }
+        .tab .live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); margin-right: 7px; vertical-align: 1px; }
+        .tab .live-dot.on { background: var(--accent); animation: pulse 1.4s infinite; }
+        @keyframes pulse { 50% { opacity: .25; } }
+        .console { font: 12px/1.75 var(--mono); color: var(--code); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; height: 460px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+        .console .line.err { color: var(--high); }
+        .console .line.sys { color: var(--muted); }
+        .console .line.done { color: var(--ok); }
+        .console .line.hide { display: none; }
+        .console .empty { color: var(--faint); font-family: var(--sans); }
+        .ctoolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+        .ctoolbar .info { font: 11.5px var(--mono); color: var(--faint); }
+        .ctoolbar .sp { flex: 1; }
+        .ctoolbar input { width: 170px; padding: 5px 9px; font-size: 12px; }
+        .mini-btn { font: 500 12px var(--sans); padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+        .mini-btn:hover { color: var(--text); border-color: var(--line-2); }
+        .mini-btn.on { color: var(--text); background: var(--raised); }
+        .mini-btn.danger { color: var(--high); }
+        .mini-btn svg { width: 13px; height: 13px; }
+        .ctx { display: none; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
         .ctx.show { display: flex; }
         .ctx .crow { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-        .ctx .ctool { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); }
-        .ctx .ctgt { font-family: var(--mono); font-size: 14px; font-weight: 700; word-break: break-all; }
-        .ctx .cmeta { font-size: 12px; color: var(--text-faint); margin-top: 5px; }
+        .ctx .ctool { font: 11px var(--mono); color: var(--muted); background: var(--raised); border-radius: 5px; padding: 2px 7px; }
+        .ctx .ctgt { font: 500 13px var(--mono); word-break: break-all; }
+        .ctx .cmeta { font: 11.5px var(--mono); color: var(--faint); margin-top: 4px; }
         .ctx .sp { flex: 1; }
-        .badge.run { background: rgba(34,211,238,.14); color: var(--accent); }
-        .badge.warn { background: rgba(245,158,11,.15); color: var(--warn); }
-        /* Tab counters and the "scan running" dot */
-        .tab .cnt { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); margin-left: 5px; }
-        .tab .cnt:empty { display: none; }
-        .tab.active .cnt { color: var(--accent); border-color: var(--border-strong); }
-        .tab .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); margin-right: 6px; vertical-align: 1px; }
-        .tab .live-dot.on { background: var(--ok); animation: pulse 1.4s infinite; }
-        @keyframes pulse { 50% { opacity: .35; } }
-        /* Live console toolbar */
-        .ctoolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-        .ctoolbar .info { font-size: 12px; color: var(--text-dim); }
-        .ctoolbar .sp { flex: 1; }
-        .ctoolbar input { width: 170px; padding: 7px 10px; font-size: 12px; }
-        .mini-btn { font-size: 12px; font-weight: 600; padding: 7px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; white-space: nowrap; font-family: var(--font); display: inline-flex; align-items: center; gap: 6px; }
-        .mini-btn:hover { border-color: var(--border-strong); }
-        .mini-btn.on { border-color: var(--accent); color: var(--accent); }
-        .mini-btn.danger { color: var(--err); }
-        .console .ts { color: #5f6c86; margin-right: 10px; user-select: none; }
-        .console .line.hide { display: none; }
-        /* Raw detail: key/value grid */
-        .kvgrid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px 14px; font-size: 13px; align-items: center; }
-        .kvgrid .k { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+        .badge { font: 11px var(--mono); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+        .badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+        .badge.err { color: var(--high); border-color: color-mix(in srgb, var(--high) 30%, transparent); }
+        .badge.run { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+        .badge.warn { color: var(--med); border-color: color-mix(in srgb, var(--med) 30%, transparent); }
+        .console-detail { font: 12px/1.6 var(--mono); background: var(--bg); color: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin-top: 8px; }
+        .kvgrid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 9px 14px; font-size: 12.5px; align-items: center; }
+        .kvgrid .k { font-size: 12px; color: var(--faint); }
         .kvgrid .v { word-break: break-word; }
         .kvgrid .mono { font-family: var(--mono); font-size: 12px; }
-        /* Chained recon as the first template card */
-        .tpl.flow { border-color: rgba(99,102,241,.55); background: linear-gradient(180deg, rgba(99,102,241,.10), transparent 70%), var(--surface-2); }
-        .tpl .ttool.flow { background: rgba(99,102,241,.18); color: #a5b4fc; }
-        :root[data-theme="light"] .tpl .ttool.flow { color: #4f46e5; }
-        /* Recon form: one box per step, each with its own parameters */
-        .rcfg { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 10px 11px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 7px; transition: .15s; }
-        .rcfg.off { opacity: .45; }
-        .rcfg .rh { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-        .rcfg .rno { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; font-family: var(--mono); background: rgba(34,211,238,.14); color: var(--accent); flex-shrink: 0; }
-        .rcfg .rchk { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--text); cursor: pointer; }
-        .rcfg .rchk input { width: auto; accent-color: var(--accent); }
-        .rcfg .rd { font-size: 11px; color: var(--text-faint); margin-left: auto; text-align: right; }
-        .rcfg input[type=text] { font-family: var(--mono); font-size: 12px; padding: 8px 10px; }
-        .icon-btn svg { display: block; }
 
-        @media (max-width: 1200px) { .grid { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2,1fr); } }
-        @media (max-width: 560px) { .stats { grid-template-columns: 1fr; } .wrap { padding: 14px; } .f-kpis { grid-template-columns: repeat(2,1fr); } }
+        /* ---------- history list ---------- */
+        .list { display: flex; flex-direction: column; max-height: 680px; overflow-y: auto; }
+        .hist { padding: 11px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+        .hist:last-child { border-bottom: 0; }
+        .hist:hover { background: var(--hover); }
+        .hist.active { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
+        .hist .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 3px; }
+        .hist .tool { font: 500 12.5px var(--mono); }
+        .hist .cmd { font: 11.5px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .hist .meta { font: 11px var(--mono); color: var(--faint); margin-top: 3px; }
+        .card-body > .list { margin: -16px; }
+        .empty-state { color: var(--faint); font-size: 12.5px; text-align: center; padding: 30px 12px; }
+
+        .tbtn { flex: 1; font: 500 12px var(--sans); padding: 6px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--text); cursor: pointer; }
+        .tbtn:hover { background: var(--raised); }
+
+        /* ---------- modal ---------- */
+        .modal-overlay { position: fixed; inset: 0; background: var(--scrim); display: none; align-items: flex-start; justify-content: center; z-index: 50; padding: 14vh 16px 16px; backdrop-filter: blur(2px); }
+        .modal-overlay.show { display: flex; }
+        .modal { background: var(--panel); border-radius: 14px; box-shadow: var(--shadow); width: 100%; max-width: 460px; animation: pop .14s ease-out; }
+        @keyframes pop { from { opacity: 0; transform: scale(.98) translateY(-4px); } }
+        .modal-head { padding: 16px 18px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; }
+        .modal-body { padding: 18px; }
+        .modal-foot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end; }
+        .btn-sm { height: 32px; padding: 0 14px; border-radius: 8px; font: 500 13px var(--sans); cursor: pointer; border: 1px solid var(--line-2); background: transparent; color: var(--text); }
+        .btn-sm:hover { background: var(--raised); }
+        .btn-sm.primary { background: var(--text); color: var(--bg); border-color: transparent; }
+
+        /* ---------- findings ---------- */
+        .f-kpis { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+        .f-kpi { padding: 10px 12px; border-right: 1px solid var(--line); }
+        .f-kpi:last-child { border-right: 0; }
+        .f-kpi .n { font: 500 20px var(--sans); letter-spacing: -.02em; }
+        .f-kpi .l { font-size: 11px; color: var(--faint); }
+        .fchips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+        .fchip { font: 11.5px var(--mono); padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; }
+        .fchip:hover { color: var(--text); border-color: var(--line-2); }
+        .fchip b { color: var(--text); margin-left: 6px; font-weight: 500; }
+        .fchip .d { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; }
+        .fchip.on { color: var(--text); border-color: var(--text); background: var(--raised); }
+        .frow { border-bottom: 1px solid var(--line); padding: 10px 0 10px 14px; position: relative; }
+        .frow::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--info); }
+        .frow.high::before { background: var(--high); } .frow.medium::before { background: var(--med); }
+        .frow.low::before { background: var(--low); }
+        .frow.has-more { cursor: pointer; }
+        .frow.has-more:hover { background: var(--hover); }
+        .frow .top { display: flex; align-items: center; gap: 10px; }
+        .frow .t { font-weight: 500; font-size: 13px; word-break: break-word; }
+        .frow .src { font: 11.5px var(--mono); color: var(--faint); white-space: nowrap; }
+        .frow .sp { flex: 1; }
+        .frow .chev { color: var(--faint); font-size: 9px; transition: .15s; }
+        .frow.open .chev { transform: rotate(180deg); }
+        .frow .more { display: none; margin-top: 7px; font-size: 12px; color: var(--muted); line-height: 1.55; word-break: break-word; white-space: pre-wrap; }
+        .frow.open .more { display: block; }
+        .pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+        .pcard { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+        .pcard .ph { display: flex; align-items: center; gap: 6px; }
+        .pcard .pp { font: 500 12.5px var(--mono); }
+        .pcard .ps { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pcard .sev { margin-left: auto; }
+        .pcard .pv { font: 11px var(--mono); color: var(--faint); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .f-title { font-size: 11.5px; font-weight: 500; color: var(--faint); margin: 18px 0 8px; }
+        .f-title:first-child { margin-top: 0; }
+        .sev { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+        .sev.high { color: var(--high); } .sev.medium { color: var(--med); } .sev.low { color: var(--low); } .sev.info { color: var(--info); }
+
+        /* ---------- recon workflow ---------- */
+        .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+        .row2 label { font-size: 11.5px; }
+        .wf-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+        .wf-head .wt { font: 500 14px var(--mono); }
+        .wf-head .wm { font: 11.5px var(--mono); color: var(--faint); }
+        .wf-head .sp { flex: 1; }
+        .wst { font: 11px var(--mono); padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+        .wst.running { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+        .wst.done, .wst.completed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+        .wst.failed { color: var(--high); border-color: color-mix(in srgb, var(--high) 30%, transparent); }
+        .wst.cancelled { color: var(--med); border-color: color-mix(in srgb, var(--med) 30%, transparent); }
+        .web-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+        .web-chips .chip { cursor: default; }
+        .rflow { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+        .rstep { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+        .rstep.click { cursor: pointer; } .rstep.click:hover { border-color: var(--line-2); background: var(--hover); }
+        .rstep.running { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+        .rstep.failed { border-color: color-mix(in srgb, var(--high) 45%, transparent); }
+        .rstep.skipped, .rstep.cancelled, .rstep.pending { opacity: .6; }
+        .rstep .rn { display: flex; justify-content: space-between; gap: 6px; font: 11px var(--mono); color: var(--faint); }
+        .rstep .rt { font: 500 13px var(--mono); margin: 4px 0 2px; }
+        .rstep .rg { font: 11.5px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rstep .rm { font-size: 11.5px; color: var(--faint); margin-top: 3px; }
+        .rbar { height: 2px; background: var(--line); margin: 14px 0 6px; overflow: hidden; }
+        .rbar div { height: 100%; background: var(--accent); transition: width .3s; }
+        .wf-list .hist .cmd { white-space: normal; }
+        .wf-list { margin: 0 -16px -16px; border-top: 1px solid var(--line); }
+        /* recon flow builder */
+        .flow { display: flex; flex-direction: column; gap: 0; position: relative; }
+        .fstep { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); position: relative; }
+        .fstep + .fstep { margin-top: 18px; }
+        .fstep + .fstep::before { content: ""; position: absolute; left: 20px; top: -19px; height: 18px; width: 1px; background: var(--line-2); }
+        .fstep .fs-h { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+        .fstep .fs-h b { font: 500 13px var(--mono); }
+        .fstep .fs-h .d { font-size: 11.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .fstep .fs-h .sp { flex: 1; }
+        .fstep.off b { color: var(--muted); }
+        .rno { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font: 10px var(--mono); border: 1px solid var(--line-2); color: var(--muted); flex-shrink: 0; }
+        .tag.web { color: var(--low); background: color-mix(in srgb, var(--low) 12%, transparent); }
+        .fstep input { font: 12.5px var(--mono); padding: 7px 10px; }
+        .fstep .fs-row { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: center; }
+        .fstep .fs-row > span { font-size: 11px; color: var(--faint); }
+        .fstep .wl-chips { margin: 0 0 0 78px; }
+        .flow-empty { border: 1px dashed var(--line-2); border-radius: 10px; padding: 18px; text-align: center; color: var(--faint); font-size: 12.5px; }
+        .flow-add { margin: 14px 0 4px; }
+        .flow-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+        .flow-tools button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px dashed var(--line-2); border-radius: 7px; font: 12px var(--mono); color: var(--text); }
+        .flow-tools button:hover { border-style: solid; background: var(--hover); }
+        .flow-tools button i { font-style: normal; color: var(--faint); font-size: 11px; }
+        .flow-tools button.off { color: var(--faint); }
+        .flow-tools button:disabled { opacity: .4; cursor: default; }
+        /* wordlist suggestion chips */
+        .wl-chips .chip { font-family: var(--mono); }
+        .wl-chips .chip.on { border-color: var(--text); color: var(--text); }
+        .wl-chips .chip-l { font-size: 11px; color: var(--faint); align-self: center; margin-right: 2px; }
+
+        /* ---------- overview: quick start, layout, side column ---------- */
+        .launch { margin-top: 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); display: flex; align-items: stretch; overflow: hidden; }
+        .launch:focus-within { border-color: var(--muted); }
+        .launch .cell { display: flex; flex-direction: column; justify-content: center; padding: 9px 16px; border-right: 1px solid var(--line); min-width: 0; }
+        .launch .grow { flex: 1; }
+        .launch .params { width: 240px; }
+        .launch .wl { width: 220px; }
+        .launch .wl[hidden] { display: none; }
+        .q-cmd { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+        .q-cmd .lbl { font-size: 11px; color: var(--faint); flex: none; width: 52px; }
+        .q-cmd .codeblock { flex: 1; min-width: 0; padding: 7px 12px; }
+        .q-help { font-size: 11.5px; color: var(--faint); margin: 8px 0 0 62px; }
+        .q-help:empty { display: none; }
+        #q-chips, #q-wl-chips { margin-left: 62px; }
+        .launch label { font-size: 11px; color: var(--faint); }
+        .launch input, .launch select { border: 0; background: transparent; padding: 0; border-radius: 0; box-shadow: none !important; font: 500 13px var(--mono); }
+        .launch .grow input { font-size: 17px; letter-spacing: -.01em; }
+        .launch select { padding-right: 4px; }
+        .launch input:disabled { opacity: .5; }
+        .go { margin: 8px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--text); color: var(--bg); font: 600 13px var(--sans); display: flex; align-items: center; gap: 10px; cursor: pointer; white-space: nowrap; }
+        .go:hover { opacity: .9; }
+        .go:disabled { opacity: .5; cursor: not-allowed; }
+        .go kbd { font: 11px var(--mono); opacity: .5; }
+        #q-chips:empty { display: none; }
+        .live-msg { margin-top: 10px; font: 11.5px var(--mono); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .live-msg:empty { display: none; }
+        .live-msg.error { color: var(--high); } .live-msg.ok { color: var(--ok); }
+        .ov-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+        .ov-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+        .rrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+        .rrow:last-child { border-bottom: 0; }
+        .rrow:hover { background: var(--hover); }
+        .rrow b { font: 500 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rrow small { font: 11px var(--mono); color: var(--faint); }
+        .tools-mini { display: grid; grid-template-columns: 1fr 1fr; }
+        .tool-c { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; font: 12px var(--mono); min-width: 0; }
+        .tool-c:nth-child(odd) { border-right: 1px solid var(--line); }
+        .tool-c:nth-last-child(-n+2) { border-bottom: 0; }
+        .tool-c .s { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex: none; }
+        .tool-c.off { color: var(--faint); }
+        .tool-c.off .s { background: transparent; border: 1px solid var(--faint); }
+        .stages { display: flex; padding: 10px 16px; gap: 8px; border-bottom: 1px solid var(--line); font: 11.5px var(--mono); flex-wrap: wrap; align-items: center; }
+        .stages[hidden] { display: none; }
+        .st { display: flex; align-items: center; gap: 8px; color: var(--faint); white-space: nowrap; }
+        .st b { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-size: 9px; font-weight: 500; }
+        .st.done { color: var(--muted); } .st.done b { background: var(--text); color: var(--bg); border-color: var(--text); }
+        .st.running { color: var(--text); } .st.running b { border-color: var(--accent); color: var(--accent); }
+        .st.failed b, .st.cancelled b { border-color: var(--high); color: var(--high); }
+        .st.skipped { text-decoration: line-through; }
+        .st-ln { width: 20px; height: 1px; background: var(--line-2); }
+        /* console lines: number column + text (arrival time in the tooltip) */
+        .console { padding: 10px 0; }
+        .console .line { display: grid; grid-template-columns: 48px minmax(0, 1fr); padding-right: 14px; }
+        .console .line:hover { background: var(--hover); }
+        .console .line.hide { display: none; }
+        .console .ln-n { color: var(--faint); text-align: right; padding-right: 14px; user-select: none; }
+        .console > .empty { display: block; padding: 20px 16px; }
+
+        /* ---------- new scan form ---------- */
+        .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; background: var(--panel); flex-wrap: wrap; }
+        .seg button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; color: var(--muted); white-space: nowrap; }
+        .seg button:hover { color: var(--text); }
+        .seg button.on { background: var(--raised); color: var(--text); }
+        .scan-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+        .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+        .card-head h2 { display: flex; align-items: center; gap: 10px; }
+        .stepn { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-2); font: 10px var(--mono); color: var(--muted); }
+        #target { font-size: 16px; padding: 12px 14px; }
+        .tool-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+        .tp { all: unset; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-height: 88px; position: relative; }
+        .tp:hover { border-color: var(--line-2); background: var(--hover); }
+        .tp:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .tp b { font: 500 13px var(--mono); }
+        .tp span { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+        .tp em { font: normal 10.5px var(--mono); color: var(--faint); margin-top: auto; }
+        .tp.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+        .tp.on::after { content: ""; position: absolute; top: 10px; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+        .tp.off b, .tp.off span { opacity: .5; }
+        .sticky { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 16px; }
+        .codeblock { font: 12.5px/1.7 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--code); word-break: break-all; white-space: pre-wrap; }
+        .codeblock .t { color: var(--text); } .codeblock .v { color: var(--accent); } .codeblock .c { color: var(--faint); }
+        .pmeta { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+        .pmeta div { padding: 11px 16px; min-width: 0; }
+        .pmeta div:first-child { border-right: 1px solid var(--line); }
+        .pmeta span { display: block; font-size: 11px; color: var(--faint); }
+        .pmeta b { font: 500 12.5px var(--mono); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .note { padding: 10px 12px; border-radius: 8px; background: var(--raised); color: var(--muted); font-size: 12px; line-height: 1.5; }
+        .row2 > .field { margin-bottom: 0; }
+
+        /* ---------- shared: toolbar, search, table, pills ---------- */
+        .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+        .toolbar .sp { flex: 1; }
+        .search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); width: 260px; color: var(--faint); }
+        .search:focus-within { border-color: var(--line-2); }
+        .search input { all: unset; flex: 1; min-width: 0; color: var(--text); font-size: 13px; }
+        .search svg { width: 14px; height: 14px; flex: none; }
+        .seg .c { margin-left: 6px; font: 11px var(--mono); color: var(--faint); }
+        .sel-sm { height: 32px; padding: 0 28px 0 10px; width: auto; font-size: 12.5px; }
+        .gbtn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+        .gbtn:hover { border-color: var(--line-2); background: var(--hover); }
+        .gbtn.primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+        .gbtn.primary:hover { opacity: .88; }
+        .gbtn.danger:hover { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); }
+        .gbtn svg { width: 14px; height: 14px; }
+        .gbtn:disabled { opacity: .5; cursor: default; }
+        .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .tbl th { text-align: left; font-weight: 500; font-size: 11.5px; color: var(--faint); padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+        .tbl td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+        .tbl tr:last-child td { border-bottom: 0; }
+        .tbl tbody tr.click { cursor: pointer; }
+        .tbl tbody tr.click:hover td { background: var(--hover); }
+        .tbl tr.sel td { background: var(--raised); }
+        .tbl tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+        .tbl .r { text-align: right; }
+        .mono { font-family: var(--mono); font-size: 12.5px; }
+        .dim { color: var(--muted); } .faint { color: var(--faint); }
+        .ell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+        .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--info); }
+        .pill.ok::before { background: var(--ok); } .pill.err::before { background: var(--high); }
+        .pill.warn::before { background: var(--med); } .pill.run::before { background: var(--accent); animation: pulse 1.4s infinite; }
+        @keyframes pulse { 50% { opacity: .35; } }
+        .tag { font: 11px var(--mono); padding: 2px 7px; border-radius: 5px; background: var(--raised); color: var(--muted); white-space: nowrap; }
+        .tag.acc { color: var(--accent); background: var(--accent-soft); }
+        .pager { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+        .pager .sp { flex: 1; }
+        .sevbar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; gap: 2px; background: var(--raised); }
+        .sevbar i { display: block; }
+        .kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 0; font-size: 12.5px; }
+        .kv dt { color: var(--faint); } .kv dd { margin: 0; font-family: var(--mono); min-width: 0; overflow-wrap: anywhere; }
+        .sec-l { font-size: 11px; color: var(--faint); margin-bottom: 8px; letter-spacing: .02em; }
+
+        /* ---------- history ---------- */
+        .hsplit { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+        .hsplit.closed { grid-template-columns: minmax(0, 1fr); }
+        .hsplit.closed .drawer { display: none; }
+        .drawer { position: sticky; top: 72px; max-height: calc(100vh - 92px); overflow: auto; }
+        .drawer .card-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-weight: 500; }
+        .dsec { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+        .dsec:last-child { border-bottom: 0; }
+        .dfind { display: grid; grid-template-columns: 3px 1fr auto; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); align-items: start; }
+        .dfind .bar { align-self: stretch; border-radius: 2px; }
+        .dfind h4 { margin: 0; font-size: 12.5px; font-weight: 500; line-height: 1.4; }
+        .dfind p { margin: 2px 0 0; font: 11px var(--mono); color: var(--faint); overflow-wrap: anywhere; }
+        .dfind .sv { font-size: 11px; }
+        .dact { display: flex; gap: 8px; flex-wrap: wrap; }
+        .hist-empty { padding: 48px 16px; text-align: center; color: var(--faint); font-size: 13px; }
+
+        /* ---------- templates ---------- */
+        .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+        .tcard { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        .tcard:hover { border-color: var(--line-2); }
+        .tcard .t-h { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .tcard .t-h b { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tcard .t-h .sp { flex: 1; }
+        .tcard .t-h svg { width: 13px; height: 13px; color: var(--faint); flex: none; }
+        .tcard p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; min-height: 2.8em; }
+        .tcard code { font: 11.5px/1.5 var(--mono); color: var(--code); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tcard .t-f { display: flex; align-items: center; gap: 6px; margin-top: auto; }
+        .tcard .t-f .sp { flex: 1; }
+        .lnk { all: unset; cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+        .lnk:hover { color: var(--text); background: var(--hover); }
+        .lnk.strong { color: var(--text); }
+        .lnk.ic { padding: 4px 5px; display: inline-grid; place-items: center; }
+        .lnk.ic:hover.del { color: var(--high); }
+        .lnk svg { width: 13px; height: 13px; }
+        .lnk:disabled { opacity: .35; cursor: default; background: none; }
+        .tcard.feature { grid-column: span 2; flex-direction: row; gap: 20px; background: linear-gradient(135deg, var(--accent-soft), transparent 60%), var(--panel); }
+        .tcard.feature > div:first-child { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+        .tcard.feature .acts { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; width: 120px; }
+        .tcard.feature .acts .gbtn { justify-content: center; }
+        .flowline { display: flex; align-items: center; gap: 6px; font: 11.5px var(--mono); color: var(--muted); }
+        .flowline span { padding: 3px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); }
+        .flowline i { width: 14px; height: 1px; background: var(--line-2); }
+        .tcard.new { all: unset; box-sizing: border-box; border: 1px dashed var(--line-2); border-radius: 12px; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--faint); font-size: 12.5px; cursor: pointer; }
+        .tcard.new:hover { color: var(--text); border-color: var(--muted); }
+        .tcard.new svg { width: 18px; height: 18px; }
+
+        /* ---------- tools / system ---------- */
+        .sys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+        .check { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+        .check:last-child { border-bottom: 0; }
+        .check .sp { flex: 1; }
+        .check svg { width: 14px; height: 14px; flex: none; }
+        .bin { display: flex; align-items: center; gap: 10px; }
+        .bin .ic { width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--line); display: grid; place-items: center; font: 500 10px var(--mono); color: var(--muted); background: var(--bg); flex: none; }
+        .bin b { font-weight: 500; display: block; }
+        .bin small { color: var(--faint); font-size: 11.5px; }
+        .usage { display: flex; align-items: center; gap: 8px; }
+        .usage .track { width: 90px; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+        .usage .track i { display: block; height: 100%; background: var(--muted); }
+
+        /* ---------- reports ---------- */
+        .rgrid { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+        .pdf { width: 64px; height: 84px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); padding: 9px 8px; display: flex; flex-direction: column; gap: 5px; flex: none; }
+        .pdf i { display: block; height: 3px; border-radius: 2px; background: var(--line-2); }
+        .pdf i.h { height: 5px; width: 60%; background: var(--text); opacity: .7; }
+        .pdf i.a { background: var(--accent); width: 40%; }
+        .rrow2 { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto auto; gap: 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+        .rrow2:last-child { border-bottom: 0; }
+        .rrow2 b { font: 500 12.5px var(--mono); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rrow2 small { color: var(--faint); font-size: 11.5px; }
+        .rrow2 .nums { font: 10.5px var(--mono); color: var(--faint); margin-top: 5px; }
+
+        /* ---------- responsive ---------- */
+        @media (max-width: 1200px) { .grid, .ov-grid, .scan-grid, .hsplit, .rgrid { grid-template-columns: 1fr; } .sticky, .drawer { position: static; max-height: none; } .sys { grid-template-columns: 1fr; } .tcard.feature { grid-column: auto; flex-direction: column; } .tcard.feature .acts { width: auto; flex-direction: row; } }
+        @media (max-width: 900px) { .launch { flex-wrap: wrap; } .launch .grow { flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--line); } .launch .params { width: auto; flex: 1; } }
+        @media (max-width: 760px) {
+            .app { grid-template-columns: 1fr; }
+            aside { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; }
+            aside .brand { padding: 6px 8px; }
+            aside .nav { display: flex; flex-wrap: wrap; gap: 2px; }
+            aside .nav a { padding: 6px 8px; }
+            aside .nav .n, .nav-l, .side-foot .health { display: none; }
+            .side-foot { margin: 0 0 0 auto; border: 0; padding: 0; }
+            .top { padding: 0 16px; }
+            .content { padding: 16px; }
+            .stats { grid-template-columns: 1fr 1fr; }
+            .stat:nth-child(3) { border-left: 0; padding-left: 0; }
+            .f-kpis { grid-template-columns: 1fr 1fr; }
+        }
     </style>
 </head>
 <body>
-    <div class="wrap">
-        <!-- Top bar -->
-        <div class="topbar">
-            <div class="brand">
-                <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
-                <div>
-                    <h1>Pentagent</h1>
-                    <div class="sub">Interactive Penetration Testing Dashboard</div>
+    <!-- Line icons for the sidebar -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+        <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11l10-4M7 13l10 4"/></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></symbol>
+        <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h4"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+        <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+        <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+        <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+        <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></symbol>
+    </svg>
+
+    <div class="app">
+        <aside>
+            <a class="brand" href="#/overview"><div class="mark"><i></i></div><b>pentagent</b></a>
+            <nav class="nav">
+                <a href="#/overview" data-r="overview"><svg class="i"><use href="#i-grid"/></svg>Genel bakış</a>
+                <a href="#/scan" data-r="scan"><svg class="i"><use href="#i-plus"/></svg>Yeni tarama</a>
+                <a href="#/recon" data-r="recon"><svg class="i"><use href="#i-flow"/></svg>Recon akışları</a>
+                <a href="#/history" data-r="history"><svg class="i"><use href="#i-clock"/></svg>Geçmiş</a>
+                <a href="#/templates" data-r="templates"><svg class="i"><use href="#i-list"/></svg>Şablonlar</a>
+                <a href="#/reports" data-r="reports"><svg class="i"><use href="#i-doc"/></svg>Raporlar</a>
+            </nav>
+            <div class="nav-l">Sistem</div>
+            <nav class="nav">
+                <a href="#/tools" data-r="tools"><svg class="i"><use href="#i-wrench"/></svg>Araçlar</a>
+            </nav>
+            <div class="side-foot">
+                <div class="health" id="health"><span class="dot"></span><span id="health-text">Bağlanıyor…</span></div>
+                <div class="theme" id="theme-seg"><button type="button" data-t="dark">Koyu</button><button type="button" data-t="light">Açık</button></div>
+            </div>
+        </aside>
+
+        <main>
+            <div class="top"><span class="crumb">Pentagent / <b id="crumb">Genel bakış</b></span></div>
+            <div class="content">
+
+            <!-- Overview: stats + live output / findings / recon -->
+            <section class="view" id="v-overview">
+                <h1 id="ov-greet">Merhaba.</h1>
+                <p class="lede" id="ov-lede">Yükleniyor…</p>
+
+                <!-- Quick start: fills the scan form and runs it (runScan) -->
+                <form class="launch" id="q-form" autocomplete="off">
+                    <div class="cell grow"><label for="q-target">Hedef</label><input id="q-target" spellcheck="false" placeholder="10.10.10.10"></div>
+                    <div class="cell"><label for="q-tool">Araç</label><select id="q-tool">
+                        <option value="nmap">nmap</option><option value="rustscan">rustscan</option><option value="gobuster">gobuster</option>
+                        <option value="dirb">dirb</option><option value="ffuf">ffuf</option><option value="feroxbuster">feroxbuster</option>
+                        <option value="nikto">nikto</option><option value="nuclei">nuclei</option><option value="sqlmap">sqlmap</option>
+                        <option value="wpscan">wpscan</option><option value="enum4linux">enum4linux</option><option value="smbmap">smbmap</option>
+                        <option value="subfinder">subfinder</option><option value="john">john</option><option value="recon">zincirleme recon</option>
+                    </select></div>
+                    <div class="cell params"><label for="q-params">Parametreler</label><input id="q-params" spellcheck="false" placeholder="opsiyonel"></div>
+                    <div class="cell wl" id="q-wl-cell" hidden><label for="q-wordlist">Wordlist</label><input id="q-wordlist" spellcheck="false" placeholder="varsayılan"></div>
+                    <button class="go" id="q-go" type="submit">Başlat <kbd>↵</kbd></button>
+                </form>
+                <div class="q-cmd">
+                    <span class="lbl">Komut</span>
+                    <div class="codeblock" id="q-cmd"></div>
+                    <button class="mini-btn" type="button" id="q-copy" title="Komutu kopyala">Kopyala</button>
                 </div>
-            </div>
-            <div class="topbar-spacer"></div>
-            <div class="health" id="health"><span class="dot"></span><span id="health-text">Bağlanıyor…</span></div>
-            <button class="icon-btn" id="theme-btn" title="Tema değiştir" onclick="toggleTheme()"></button>
-        </div>
+                <div class="q-help" id="q-help"></div>
+                <div class="param-chips" id="q-chips"></div>
+                <div class="param-chips wl-chips" id="q-wl-chips"></div>
 
-        <!-- Stats -->
-        <div class="stats">
-            <div class="stat"><div class="label">Toplam Tarama</div><div class="value" id="s-total">0</div></div>
-            <div class="stat"><div class="label">Başarı Oranı</div><div class="value" id="s-rate">0<small>%</small></div></div>
-            <div class="stat"><div class="label">Kullanılabilir Araç</div><div class="value" id="s-tools">0<small> / 10</small></div></div>
-            <div class="stat"><div class="label">Aktif Tarama</div><div class="value" id="s-active">—</div></div>
-        </div>
-
-        <!-- Templates -->
-        <div class="card" style="margin-bottom:20px">
-            <div class="card-head">
-                <h2>Tarama Şablonları</h2>
-                <button class="icon-btn" style="width:34px;height:34px" title="Yenile" onclick="loadTemplates()" data-icon="refresh"></button>
-            </div>
-            <div class="card-body">
-                <div class="tpl-scroll" id="templates"><div class="empty-state">Yükleniyor…</div></div>
-            </div>
-        </div>
-
-        <!-- Main grid -->
-        <div class="grid">
-            <!-- Scan form -->
-            <div class="card">
-                <div class="card-head"><h2>Yeni Tarama</h2></div>
-                <div class="card-body">
-                    <div class="field">
-                        <label>Hedef (IP / domain)</label>
-                        <input type="text" id="target" placeholder="192.168.1.10 veya example.com" autocomplete="off">
-                    </div>
-                    <div class="field">
-                        <label>Araç</label>
-                        <select id="tool" onchange="onToolChange()">
-                            <option value="nmap">Nmap — Port Tarama</option>
-                            <option value="gobuster">Gobuster — Dizin Keşfi</option>
-                            <option value="dirb">Dirb — Web Tarayıcı</option>
-                            <option value="nikto">Nikto — Web Sunucu Tarayıcı</option>
-                            <option value="sqlmap">SQLmap — SQL Injection</option>
-                            <option value="enum4linux">Enum4linux — SMB/Samba</option>
-                            <option value="metasploit">Metasploit — Framework</option>
-                            <option value="hydra">Hydra — Brute Force</option>
-                            <option value="john">John — Parola Kırma</option>
-                            <option value="wpscan">WPScan — WordPress</option>
-                            <!-- Not in the list: chosen from the "Zincirleme Recon" template card -->
-                            <option value="recon" hidden>Zincirleme Recon — nmap → gobuster/nikto</option>
-                        </select>
-                    </div>
-                    <div class="field" id="recon-field" style="display:none">
-                        <label>Akış adımları</label>
-                        <div class="rcfg">
-                            <div class="rh"><span class="rno">1</span><b>Nmap</b><span class="rd">her zaman çalışır</span></div>
-                            <input type="text" id="rc-nmap-args" value="-T4 -Pn" placeholder="Ek parametre (varsayılan: -T4 -Pn)" autocomplete="off">
-                        </div>
-                        <div class="rcfg">
-                            <div class="rh"><span class="rno">2</span><label class="rchk"><input type="checkbox" id="rc-gobuster" checked onchange="onReconStepToggle(this)"> <b>Gobuster</b></label><span class="rd">dizin keşfi</span></div>
-                            <input type="text" id="rc-gobuster-args" placeholder="Ek parametre (varsayılan: -t 30)" autocomplete="off">
-                            <input type="text" id="rc-wordlist" placeholder="Wordlist (varsayılan: dirb/common.txt)" autocomplete="off">
-                        </div>
-                        <div class="rcfg">
-                            <div class="rh"><span class="rno">3</span><label class="rchk"><input type="checkbox" id="rc-nikto" checked onchange="onReconStepToggle(this)"> <b>Nikto</b></label><span class="rd">web zafiyet</span></div>
-                            <input type="text" id="rc-nikto-args" placeholder="Ek parametre (varsayılan: yok)" autocomplete="off">
-                        </div>
-                        <div class="row2">
-                            <div><label>Maks. web hedefi</label><input type="number" id="rc-max" min="1" max="20" value="5"></div>
-                            <div><label>Adım zaman aşımı (sn)</label><input type="number" id="rc-timeout" min="10" max="14400" placeholder="Varsayılan"></div>
-                        </div>
-                        <div class="hint">Gobuster ve Nikto, Nmap'in bulduğu her http/https portunda çalışır. Hedef tek bir host olmalı (CIDR/URL değil).</div>
-                    </div>
-                    <div class="field" id="params-field">
-                        <label>Ek Parametreler <span id="param-help" style="color:var(--text-faint);font-weight:400"></span></label>
-                        <textarea id="params" rows="2" placeholder="Opsiyonel"></textarea>
-                        <div class="param-chips" id="chips"></div>
-                    </div>
-                    <div class="field" id="timeout-field">
-                        <label>Zaman aşımı (sn) <span id="timeout-help" style="color:var(--text-faint);font-weight:400"></span></label>
-                        <input type="number" id="timeout" min="10" max="14400" placeholder="Boş = araç varsayılanı">
-                    </div>
-                    <div class="field" id="wordlist-field">
-                        <label>Özel Wordlist (opsiyonel)</label>
-                        <input type="text" id="wordlist" placeholder="/usr/share/wordlists/dirb/common.txt">
-                    </div>
-                    <button class="btn btn-primary" id="run-btn" onclick="runScan()"><span id="run-label">Taramayı Başlat</span></button>
-                    <button class="btn btn-danger" id="cancel-btn" style="display:none;margin-top:10px" onclick="cancelScan()">Taramayı İptal Et</button>
-                    <button class="tbtn" id="save-tpl-btn" style="width:100%;margin-top:10px;padding:11px;border-radius:11px" onclick="openSaveTemplate()">Şablon Olarak Kaydet</button>
-                    <div class="status" id="status"></div>
-                    <div class="progress" id="progress"><div class="fill" id="progress-fill"></div></div>
+                <div class="stats" style="margin-top:26px">
+                    <div class="stat"><div class="label">Toplam tarama</div><div class="value" id="s-total">0</div></div>
+                    <div class="stat"><div class="label">Başarı oranı</div><div class="value" id="s-rate">0<small>%</small></div></div>
+                    <div class="stat"><div class="label">Kullanılabilir araç</div><div class="value" id="s-tools">0</div></div>
+                    <div class="stat"><div class="label">Aktif tarama</div><div class="value" id="s-active">—</div></div>
                 </div>
-            </div>
 
-            <!-- Live output / details -->
-            <div class="card">
-                <!-- Which scan the panel is showing: filled by setCtx() -->
-                <div class="ctx" id="scan-ctx">
-                    <div>
-                        <div class="crow"><span class="ctool" id="ctx-tool"></span><span class="ctgt" id="ctx-target"></span><span class="badge" id="ctx-status"></span></div>
-                        <div class="cmeta" id="ctx-meta"></div>
+                <div class="ov-grid">
+                <div class="card">
+                    <!-- Which scan the panel is showing: filled by setCtx() -->
+                    <div class="ctx" id="scan-ctx">
+                        <div>
+                            <div class="crow"><span class="ctool" id="ctx-tool"></span><span class="ctgt" id="ctx-target"></span><span class="badge" id="ctx-status"></span></div>
+                            <div class="cmeta" id="ctx-meta"></div>
+                        </div>
+                        <span class="sp"></span>
+                        <button class="btn-sm primary" id="ctx-report" style="display:none">PDF Rapor</button>
                     </div>
+                    <!-- Recon steps as a line (renderStages); hidden for single scans -->
+                    <div class="stages" id="live-stages" hidden></div>
+                    <div class="card-head">
+                        <div class="tabs">
+                            <div class="tab active" data-tab="live" onclick="switchTab('live')"><span class="live-dot" id="live-dot"></span>Canlı Çıktı</div>
+                            <div class="tab" data-tab="findings" onclick="switchTab('findings')">Bulgular<span class="cnt" id="cnt-findings"></span></div>
+                            <div class="tab" data-tab="detail" onclick="switchTab('detail')">Ham Detay</div>
+                            <div class="tab" data-tab="recon" onclick="switchTab('recon')">Recon Akışı<span class="cnt" id="cnt-recon"></span></div>
+                        </div>
+                        <button class="icon-btn" title="Konsolu temizle" onclick="clearConsole()" data-icon="trash"></button>
+                    </div>
+                    <div class="card-body">
+                        <div class="tab-panel active" id="panel-live">
+                            <div class="ctoolbar">
+                                <span class="info" id="live-info">Bekleniyor</span>
+                                <span class="sp"></span>
+                                <input type="text" id="console-search" placeholder="Çıktıda ara…" oninput="filterConsole()" autocomplete="off">
+                                <button class="mini-btn on" id="autoscroll-btn" onclick="toggleAutoScroll()" title="Yeni satır gelince en alta kaydır">Otomatik kaydır</button>
+                                <button class="mini-btn" onclick="copyConsole(this)">Kopyala</button>
+                                <button class="mini-btn danger" id="live-stop" style="display:none" onclick="cancelScan()">Durdur</button>
+                            </div>
+                            <div class="console" id="console"><span class="empty">Tarama başlatıldığında canlı çıktı burada akacak…</span></div>
+                            <div class="live-msg" id="live-msg"></div>
+                        </div>
+                        <div class="tab-panel" id="panel-findings">
+                            <div id="findings"><div class="empty-state">Ayrıştırılmış bulguları görmek için geçmişten bir tarama seçin.</div></div>
+                        </div>
+                        <div class="tab-panel" id="panel-detail">
+                            <div id="detail"><div class="empty-state">Detayları görmek için geçmişten bir tarama seçin.</div></div>
+                        </div>
+                        <div class="tab-panel" id="panel-recon">
+                            <div id="recon-view"><div class="empty-state">Şablonlar'dan "Zincirleme Recon" kartını seçip başlatın veya aşağıdan geçmiş bir akışı açın.</div></div>
+                            <div class="f-title" style="margin-top:20px">Son Recon Akışları</div>
+                            <div class="list wf-list" id="recon-list" style="max-height:260px"><div class="empty-state">Henüz akış yok</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ov-side">
+                    <div class="card">
+                        <div class="card-head"><h2>Son taramalar</h2><a class="mini-btn" href="#/history" style="text-decoration:none">Tümü</a></div>
+                        <div id="ov-recent"><div class="empty-state">Henüz tarama yok</div></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><h2>Araçlar</h2><span class="hint" id="ov-tools-sub" style="margin:0"></span></div>
+                        <div class="tools-mini" id="ov-tools"><div class="empty-state" style="grid-column:1/-1">Yükleniyor…</div></div>
+                    </div>
+                </div>
+                </div>
+            </section>
+
+            <!-- New scan -->
+            <section class="view" id="v-scan">
+                <div class="head">
+                    <div><h1>Yeni tarama</h1><p class="lede">Hedefi gir, aracı seç, parametreleri ayarla. Komut önizlemesi sağda.</p></div>
                     <span class="sp"></span>
-                    <button class="btn-sm primary" id="ctx-report" style="display:none">PDF Rapor</button>
+                    <div class="seg" id="sf-mode"><button type="button" data-mode="single" class="on">Tek araç</button><button type="button" data-mode="recon">Zincirleme recon</button></div>
                 </div>
-                <div class="card-head">
-                    <div class="tabs">
-                        <div class="tab active" data-tab="live" onclick="switchTab('live')"><span class="live-dot" id="live-dot"></span>Canlı Çıktı</div>
-                        <div class="tab" data-tab="findings" onclick="switchTab('findings')">Bulgular<span class="cnt" id="cnt-findings"></span></div>
-                        <div class="tab" data-tab="detail" onclick="switchTab('detail')">Ham Detay</div>
-                        <div class="tab" data-tab="recon" onclick="switchTab('recon')">Recon Akışı<span class="cnt" id="cnt-recon"></span></div>
-                    </div>
-                    <button class="icon-btn" style="width:34px;height:34px" title="Konsolu temizle" onclick="clearConsole()" data-icon="trash"></button>
-                </div>
-                <div class="card-body">
-                    <div class="tab-panel active" id="panel-live">
-                        <div class="ctoolbar">
-                            <span class="info" id="live-info">Bekleniyor</span>
-                            <span class="sp"></span>
-                            <input type="text" id="console-search" placeholder="Çıktıda ara…" oninput="filterConsole()" autocomplete="off">
-                            <button class="mini-btn on" id="autoscroll-btn" onclick="toggleAutoScroll()" title="Yeni satır gelince en alta kaydır">Otomatik kaydır</button>
-                            <button class="mini-btn" onclick="copyConsole(this)">Kopyala</button>
-                            <button class="mini-btn danger" id="live-stop" style="display:none" onclick="cancelScan()">Durdur</button>
+                <div class="scan-grid">
+                    <div class="stack">
+                        <div class="card">
+                            <div class="card-head"><h2><span class="stepn">1</span>Hedef</h2><span class="hint" id="target-hint" style="margin:0"></span></div>
+                            <div class="card-body">
+                                <input type="text" id="target" placeholder="192.168.1.10 veya example.com" autocomplete="off" spellcheck="false">
+                            </div>
                         </div>
-                        <div class="console" id="console"><span class="empty">Tarama başlatıldığında canlı çıktı burada akacak…</span></div>
+
+                        <div class="card" id="tool-card">
+                            <div class="card-head"><h2><span class="stepn">2</span>Araç</h2><span class="hint" id="tool-pick-sub" style="margin:0"></span></div>
+                            <div class="card-body">
+                                <div class="tool-pick" id="tool-pick"></div>
+                                <!-- The cards drive this select; the rest of the script reads it -->
+                                <select id="tool" onchange="onToolChange()" hidden>
+                                    <option value="nmap">Nmap — Port Tarama</option>
+                                    <option value="gobuster">Gobuster — Dizin Keşfi</option>
+                                    <option value="dirb">Dirb — Web Tarayıcı</option>
+                                    <option value="nikto">Nikto — Web Sunucu Tarayıcı</option>
+                                    <option value="sqlmap">SQLmap — SQL Injection</option>
+                                    <option value="enum4linux">Enum4linux — SMB/Samba</option>
+                                    <option value="hydra">Hydra — Brute Force</option>
+                                    <option value="john">John — Parola Kırma</option>
+                                    <option value="wpscan">WPScan — WordPress</option>
+                                    <option value="nuclei">Nuclei — Şablon tabanlı zafiyet</option>
+                                    <option value="ffuf">ffuf — Web fuzzer</option>
+                                    <option value="feroxbuster">Feroxbuster — Rekürsif içerik keşfi</option>
+                                    <option value="smbmap">SMBMap — SMB paylaşımları</option>
+                                    <option value="subfinder">Subfinder — Alt alan adı</option>
+                                    <option value="rustscan">RustScan — Hızlı port tarama</option>
+                                    <option value="recon">Zincirleme recon akışı</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-head"><h2><span class="stepn" id="params-step">3</span><span id="params-title">Parametreler</span></h2><span class="hint" id="params-tool" style="margin:0"></span></div>
+                            <div class="card-body">
+                                <div class="field" id="recon-field" style="display:none">
+                                    <!-- Ordered flow steps (FLOW), rendered by renderFlow() -->
+                                    <div class="flow" id="flow-steps"></div>
+                                    <div class="flow-add">
+                                        <div class="sec-l">Adım ekle <span id="flow-left"></span></div>
+                                        <div class="flow-tools" id="flow-add"></div>
+                                    </div>
+                                    <div class="row2">
+                                        <div><label>Maks. web hedefi</label><input type="number" id="rc-max" min="1" max="20" value="5"></div>
+                                        <div><label>Adım zaman aşımı (sn)</label><input type="number" id="rc-timeout" min="10" max="14400" placeholder="Varsayılan"></div>
+                                    </div>
+                                    <div class="hint"><b>host</b> araçları hedefte bir kez çalışır. <b>web</b> araçları, kendinden önceki son nmap adımının bulduğu her http/https portunda çalışır; öncesinde nmap yoksa http://hedef üzerinde. Hedef tek bir host olmalı (CIDR/URL değil).</div>
+                                </div>
+                                <div class="field" id="ffuf-mode-field" style="display:none">
+                                    <label>ffuf modu</label>
+                                    <div class="seg" id="ffuf-mode"><button type="button" data-m="dir" class="on">Dizin / dosya</button><button type="button" data-m="vhost">Vhost</button><button type="button" data-m="subdomain">Subdomain</button></div>
+                                    <div class="hint" id="ffuf-mode-hint"></div>
+                                </div>
+                                <div class="field" id="params-field">
+                                    <label>Ek parametreler <span id="param-help" style="color:var(--faint);font-weight:400"></span></label>
+                                    <textarea id="params" rows="2" placeholder="Opsiyonel"></textarea>
+                                    <div class="param-chips" id="chips"></div>
+                                </div>
+                                <div class="row2" style="margin-top:0">
+                                    <div class="field" id="timeout-field">
+                                        <label>Zaman aşımı (sn) <span id="timeout-help" style="color:var(--faint);font-weight:400"></span></label>
+                                        <input type="number" id="timeout" min="10" max="14400" placeholder="Boş = araç varsayılanı">
+                                    </div>
+                                    <div class="field" id="wordlist-field">
+                                        <label>Wordlist</label>
+                                        <input type="text" id="wordlist" placeholder="/usr/share/wordlists/dirb/common.txt" spellcheck="false">
+                                        <div class="param-chips wl-chips" id="wl-chips"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="tab-panel" id="panel-findings">
-                        <div id="findings"><div class="empty-state">Ayrıştırılmış bulguları görmek için geçmişten bir tarama seçin.</div></div>
-                    </div>
-                    <div class="tab-panel" id="panel-detail">
-                        <div id="detail"><div class="empty-state">Detayları görmek için geçmişten bir tarama seçin.</div></div>
-                    </div>
-                    <div class="tab-panel" id="panel-recon">
-                        <div id="recon-view"><div class="empty-state">Tarama Şablonları'ndan "Zincirleme Recon" kartını seçip başlatın veya aşağıdan geçmiş bir akışı açın.</div></div>
-                        <div class="f-title" style="margin-top:20px">Son Recon Akışları</div>
-                        <div class="list wf-list" id="recon-list" style="max-height:260px"><div class="empty-state">Henüz akış yok</div></div>
+
+                    <div class="sticky">
+                        <div class="card">
+                            <div class="card-head"><h2>Komut önizleme</h2><button class="mini-btn" type="button" id="copy-preview">Kopyala</button></div>
+                            <div class="card-body"><div class="codeblock" id="cmd-preview"></div>
+                                <div class="hint">Asıl komutu sunucu oluşturur; değerler tırnaklanır.</div></div>
+                            <div class="pmeta">
+                                <div><span>Araç</span><b id="pm-tool">nmap</b></div>
+                                <div><span>Zaman aşımı</span><b id="pm-timeout">varsayılan</b></div>
+                            </div>
+                        </div>
+                        <div class="card"><div class="card-body">
+                            <button class="btn btn-primary" id="run-btn" onclick="runScan()"><span id="run-label">Taramayı Başlat</span></button>
+                            <button class="btn btn-danger" id="cancel-btn" style="display:none;margin-top:8px" onclick="cancelScan()">Taramayı İptal Et</button>
+                            <button class="tbtn" id="save-tpl-btn" style="width:100%;margin-top:8px;height:38px;border-radius:8px" onclick="openSaveTemplate()">Şablon Olarak Kaydet</button>
+                            <div class="status" id="status"></div>
+                            <div class="progress" id="progress"><div class="fill" id="progress-fill"></div></div>
+                        </div></div>
+                        <div class="note">Tarama başlayınca canlı çıktı Genel bakış'ta akar. Yalnızca test izniniz olan sistemleri tarayın.</div>
                     </div>
                 </div>
-            </div>
+            </section>
 
             <!-- History -->
-            <div class="card">
-                <div class="card-head">
-                    <h2>Tarama Geçmişi</h2>
-                    <div style="display:flex;gap:6px">
-                        <button class="icon-btn" style="width:34px;height:34px" title="Özet PDF raporu" onclick="downloadSummary()" data-icon="file"></button>
-                        <button class="icon-btn" style="width:34px;height:34px" title="Yenile" onclick="loadHistory()" data-icon="refresh"></button>
+            <section class="view" id="v-history">
+                <div class="head">
+                    <div><h1>Geçmiş</h1><p class="lede" id="h-lede">Tüm taramalar, en yenisi üstte.</p></div>
+                    <span class="sp"></span>
+                    <button class="gbtn" onclick="loadHistory()"><svg class="i"><use href="#i-retry"/></svg>Yenile</button>
+                    <button class="gbtn" onclick="downloadSummary()"><svg class="i"><use href="#i-dl"/></svg>Özet PDF</button>
+                </div>
+                <div class="toolbar">
+                    <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="h-q" placeholder="Hedef veya komut ara" autocomplete="off"></label>
+                    <div class="seg" id="h-status">
+                        <button type="button" data-s="" class="on">Tümü<span class="c" id="hc-all"></span></button>
+                        <button type="button" data-s="ok">Tamam<span class="c" id="hc-ok"></span></button>
+                        <button type="button" data-s="err">Hata<span class="c" id="hc-err"></span></button>
+                        <button type="button" data-s="timeout">Zaman aşımı<span class="c" id="hc-timeout"></span></button>
+                    </div>
+                    <select id="h-tool" class="sel-sm"><option value="">Araç: tümü</option></select>
+                </div>
+                <div class="hsplit closed" id="h-split">
+                    <div class="card" style="overflow:hidden">
+                        <div style="overflow-x:auto">
+                            <table class="tbl">
+                                <thead><tr><th>Araç</th><th>Hedef</th><th>Komut</th><th>Süre</th><th>Durum</th><th class="r">Tarih</th></tr></thead>
+                                <tbody id="history"></tbody>
+                            </table>
+                        </div>
+                        <div class="pager"><span id="h-count"></span><span class="sp"></span>
+                            <button class="lnk" id="h-prev">Önceki</button><button class="lnk" id="h-next">Sonraki</button></div>
+                    </div>
+                    <div class="card drawer" id="h-drawer"></div>
+                </div>
+            </section>
+
+            <!-- Templates -->
+            <section class="view" id="v-templates">
+                <div class="head">
+                    <div><h1>Şablonlar</h1><p class="lede">Sık kullandığın araç ve parametre kombinasyonları. Hazır şablonlar düzenlenemez.</p></div>
+                    <span class="sp"></span>
+                    <button class="gbtn primary" onclick="newTemplate()"><svg class="i"><use href="#i-plus"/></svg>Yeni şablon</button>
+                </div>
+                <div class="toolbar">
+                    <div class="seg" id="t-kind">
+                        <button type="button" data-k="" class="on">Tümü<span class="c" id="tc-all"></span></button>
+                        <button type="button" data-k="builtin">Hazır<span class="c" id="tc-builtin"></span></button>
+                        <button type="button" data-k="mine">Benim<span class="c" id="tc-mine"></span></button>
+                    </div>
+                    <span class="sp"></span>
+                    <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="t-q" placeholder="Şablon ara" autocomplete="off"></label>
+                </div>
+                <div class="tgrid" id="templates"><div class="empty-state">Yükleniyor…</div></div>
+            </section>
+
+            <!-- Tools -->
+            <section class="view" id="v-tools">
+                <div class="head">
+                    <div><h1>Araçlar</h1><p class="lede">Sunucuda bulunan Kali araçları, varsayılan zaman aşımları ve güvenlik ayarları.</p></div>
+                    <span class="sp"></span>
+                    <span class="mono faint" id="tools-updated"></span>
+                    <button class="gbtn" onclick="loadHealth(); loadServerInfo()"><svg class="i"><use href="#i-retry"/></svg>Yeniden kontrol et</button>
+                </div>
+                <div class="sys">
+                    <div class="card">
+                        <div class="card-head"><h2>Sunucu</h2><span class="pill" id="srv-pill">kontrol ediliyor</span></div>
+                        <div class="card-body"><dl class="kv" id="srv-kv"></dl></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><h2>MCP köprüsü</h2></div>
+                        <div class="card-body"><dl class="kv" id="mcp-kv"></dl></div>
+                    </div>
+                    <div class="card">
+                        <div class="card-head"><h2>Güvenlik</h2></div>
+                        <div id="sec-checks"></div>
                     </div>
                 </div>
-                <div class="card-body">
-                    <div class="list" id="history"><div class="empty-state">Henüz tarama yok</div></div>
+                <div class="card" style="overflow:hidden">
+                    <div class="card-head"><h2>Kali araçları</h2><span class="hint" id="tools-sub" style="margin:0"></span></div>
+                    <div style="overflow-x:auto">
+                        <table class="tbl">
+                            <thead><tr><th>Araç</th><th>Kategori</th><th>Varsayılan zaman aşımı</th><th>Kullanım</th><th class="r">Durum</th></tr></thead>
+                            <tbody id="tools-grid"><tr><td colspan="5" class="faint">Yükleniyor…</td></tr></tbody>
+                        </table>
+                    </div>
                 </div>
-            </div>
-        </div>
+            </section>
 
-        <!-- Tools status -->
-        <div class="card tools-strip">
-            <div class="card-head"><h2>Araç Durumu</h2><span class="hint" id="tools-updated"></span></div>
-            <div class="card-body"><div class="tools-grid" id="tools-grid"><div class="empty-state">Yükleniyor…</div></div></div>
-        </div>
+            <!-- Reports -->
+            <section class="view" id="v-reports">
+                <div class="head"><div><h1>Raporlar</h1><p class="lede">Taramalardan PDF rapor üret. Türkçe karakterler DejaVu fontuyla korunur.</p></div></div>
+                <div class="rgrid">
+                    <div class="card">
+                        <div class="card-head"><h2>Özet rapor</h2></div>
+                        <div class="card-body" style="display:flex;flex-direction:column;gap:18px">
+                            <div style="display:flex;gap:14px;align-items:center">
+                                <div class="pdf"><i class="h"></i><i></i><i style="width:80%"></i><i class="a"></i><i></i><i style="width:60%"></i><i></i><i style="width:75%"></i></div>
+                                <div><b style="font-weight:500">Pentagent özet raporu</b>
+                                    <div class="dim" style="font-size:12px;margin-top:3px;line-height:1.5">Son taramaların listesi, başarı oranı ve her taramanın bulgu özeti.</div></div>
+                            </div>
+                            <div class="field" style="margin:0"><label>Kapsam</label>
+                                <div class="seg" id="r-limit"><button type="button" data-n="25">Son 25</button><button type="button" data-n="50" class="on">Son 50</button><button type="button" data-n="100">Son 100</button><button type="button" data-n="200">Son 200</button></div>
+                            </div>
+                            <button class="gbtn primary" style="justify-content:center;height:38px" onclick="downloadSummary(REPORT_LIMIT)"><svg class="i"><use href="#i-dl"/></svg>PDF oluştur</button>
+                            <div class="hint" id="r-hint" style="margin:0"></div>
+                        </div>
+                    </div>
+                    <div class="stack">
+                        <div class="card">
+                            <div class="card-head"><h2>Recon raporları</h2><span class="hint" id="r-wf-sub" style="margin:0"></span></div>
+                            <div id="r-wf"><div class="empty-state">Yükleniyor…</div></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-head"><h2>Tarama raporları</h2>
+                                <label class="search" style="width:200px;height:28px"><svg class="i"><use href="#i-search"/></svg><input id="r-q" placeholder="Hedef ara" autocomplete="off"></label></div>
+                            <div id="r-scans"><div class="empty-state">Yükleniyor…</div></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            </div>
+        </main>
     </div>
 
     <!-- Socket.IO client: served locally (works offline); falls back to CDN if missing -->
     <!-- Save template modal -->
     <div class="modal-overlay" id="tpl-modal">
         <div class="modal">
-            <div class="modal-head">Şablon Olarak Kaydet</div>
+            <div class="modal-head" id="tpl-modal-title">Şablon Olarak Kaydet</div>
             <div class="modal-body">
                 <div class="field"><label>Şablon Adı</label><input type="text" id="tpl-name" placeholder="Örn: Hızlı Web Taraması"></div>
                 <div class="field"><label>Açıklama (opsiyonel)</label><input type="text" id="tpl-desc" placeholder="Bu şablon ne yapar?"></div>
+                <!-- Only shown when editing an existing template -->
+                <div id="tpl-edit-fields" style="display:none">
+                    <div class="field"><label>Parametreler <span class="faint" id="tpl-e-tool" style="font-weight:400"></span></label><input type="text" id="tpl-e-params" spellcheck="false"></div>
+                    <div class="row2" style="margin-top:0">
+                        <div class="field"><label>Hedef (opsiyonel)</label><input type="text" id="tpl-e-target" spellcheck="false"></div>
+                        <div class="field"><label>Wordlist (opsiyonel)</label><input type="text" id="tpl-e-wordlist" spellcheck="false"></div>
+                    </div>
+                </div>
                 <div class="hint" id="tpl-preview"></div>
             </div>
             <div class="modal-foot">
@@ -592,30 +932,105 @@
     <script>
     // ---------- Config: build request bodies per tool ----------
     const API = location.origin;
+    // One-line hint per tool (shown next to the parameters)
     const PARAM_HELP = {
-        nmap: '-sV -sC -A  •  -p 1-1000  •  -O',
-        gobuster: '-t 50 -x php,html',
-        dirb: '-r -w',
-        nikto: '-p 443 -Tuning 1',
-        sqlmap: '--dbs --batch',
-        enum4linux: '-a',
-        metasploit: 'LHOST=... LPORT=...',
-        hydra: '-t 4 -f  (service: ssh)',
-        john: '--format=raw-md5',
-        wpscan: '--enumerate vp'
+        nmap: '-sV her zaman eklenir; hedef IP, domain veya CIDR',
+        gobuster: 'dir modu; host verilirse http:// eklenir, https için -k',
+        dirb: 'host verilirse http:// eklenir; varsayılan rekürsif',
+        nikto: 'host verilirse http:// eklenir',
+        sqlmap: '--batch her zaman eklenir; parametreli URL verin (?id=1)',
+        enum4linux: 'parametre boşsa -a (hepsi) çalışır',
+        hydra: 'servis: ssh',
+        john: 'hedef = hash dosyasının yolu',
+        wpscan: 'host verilirse http:// eklenir',
+        nuclei: 'host verilirse http:// eklenir; bulgular -jsonl çıktısından okunur',
+        ffuf: 'URL\'de FUZZ yoksa sonuna /FUZZ eklenir; host verilirse http://',
+        feroxbuster: 'host verilirse http:// eklenir; https için -k; varsayılan rekürsif',
+        smbmap: 'kimlik bilgisi yoksa null / guest oturumu denenir',
+        subfinder: 'hedef bir domain olmalı (IP değil); pasif kaynaklardan toplar, wordlist kullanmaz (kaba kuvvet için ffuf vhost / subdomain modu)',
+        rustscan: 'yalnız açık portları bulur (dosya / uzantı taraması yapmaz; sürüm için nmap); parametre boşsa --ulimit 5000'
     };
+    // Parameter suggestions: [flag, short Turkish label]
     const CHIPS = {
-        nmap: [['-sV','sürüm'],['-sC','script'],['-A','agresif'],['-p 1-1000','port'],['-O','OS'],['-T4','hız']],
-        gobuster: [['-t 50','thread'],['-x php,html','uzantı'],['-r','redirect']],
-        dirb: [['-r','no-recurse'],['-S','sessiz']],
-        nikto: [['-Tuning 1','tuning'],['-p 443','port']],
-        sqlmap: [['--dbs','DB listele'],['--batch','otomatik'],['--tables','tablolar'],['--level=3','seviye']],
-        enum4linux: [['-a','tümü'],['-U','kullanıcılar'],['-S','paylaşımlar']],
-        metasploit: [['LHOST=','listener IP'],['LPORT=4444','port']],
-        hydra: [['-t 4','görev'],['-f','ilkte dur']],
-        john: [['--format=raw-md5','format'],['--rules','kurallar']],
-        wpscan: [['--enumerate vp','pluginler'],['--random-user-agent','UA']]
+        nmap: [['-sC','varsayılan scriptler'],['-A','agresif'],['-O','OS tespiti'],['-p-','tüm portlar'],['-p 1-1000','port aralığı'],
+               ['--top-ports 1000','en yaygın 1000'],['-T4','hızlı'],['-Pn','ping yok'],['-sU','UDP'],['--open','yalnız açık'],
+               ['--script vuln','zafiyet scriptleri'],['-v','ayrıntılı']],
+        gobuster: [['-t 50','thread'],['-x php,html,txt','uzantı'],['-k','TLS doğrulama yok'],['-r','yönlendirme izle'],['-b 404','hariç kodlar'],
+                   ['-e','tam URL'],['-q','sessiz'],['--timeout 10s','zaman aşımı'],['--no-error','hata gizle'],['-a Mozilla/5.0','user-agent']],
+        dirb: [['-r','rekürsif yok'],['-S','sessiz'],['-X .php,.html','uzantı'],['-N 404','yok say kodu'],['-z 100','gecikme ms'],
+               ['-i','büyük/küçük harf'],['-w','uyarıda devam'],['-a Mozilla/5.0','user-agent']],
+        nikto: [['-Tuning 123b','test türleri'],['-p 80,443','portlar'],['-ssl','SSL zorla'],['-nossl','SSL kapalı'],['-C all','tüm CGI'],
+                ['-maxtime 15m','süre sınırı'],['-Display V','ayrıntılı'],['-evasion 1','IDS atlatma'],['-no404','404 tahmini yok']],
+        sqlmap: [['--dbs','DB listele'],['--current-db','aktif DB'],['--tables','tablolar'],['--dump','veriyi çek'],['--forms','formları test et'],
+                 ['--crawl=2','sayfaları tara'],['--level=3','seviye'],['--risk=2','risk'],['--random-agent','rastgele UA'],
+                 ['--threads=4','thread'],['--technique=BEUST','teknikler']],
+        enum4linux: [['-a','tümü'],['-U','kullanıcılar'],['-S','paylaşımlar'],['-G','gruplar'],['-P','parola politikası'],
+                     ['-o','OS bilgisi'],['-n','nmblookup'],['-r','RID cycling']],
+        hydra: [['-t 4','görev'],['-f','ilkte dur'],['-V','her denemeyi göster'],['-I','restore yok say'],['-e nsr','boş/aynı/ters'],['-s 2222','port']],
+        john: [['--format=raw-md5','MD5'],['--format=nt','NTLM'],['--format=bcrypt','bcrypt'],['--rules','kurallar'],['--incremental','artımlı'],
+               ['--fork=4','4 süreç'],['--show','kırılanları göster']],
+        wpscan: [['--enumerate vp','zafiyetli eklentiler'],['--enumerate u','kullanıcılar'],['--enumerate ap','tüm eklentiler'],['--enumerate vt','zafiyetli temalar'],
+                 ['--plugins-detection aggressive','agresif tespit'],['--random-user-agent','rastgele UA'],['--disable-tls-checks','TLS yok say'],['--force','zorla']],
+        nuclei: [['-severity critical,high','kritik / yüksek'],['-severity medium,high,critical','orta ve üstü'],['-tags cve','CVE şablonları'],
+                 ['-tags exposure,misconfig','ifşa / yanlış yapılandırma'],['-as','teknolojiye göre otomatik'],['-etags dos','DoS hariç'],
+                 ['-rl 50','hız limiti'],['-c 25','eşzamanlılık'],['-fr','yönlendirme izle'],['-timeout 10','zaman aşımı']],
+        ffuf: [['-mc all','tüm kodlar'],['-fc 404','hariç kod'],['-fs 0','boyut filtresi'],['-fw 1','kelime filtresi'],['-ac','otomatik kalibrasyon'],
+               ['-e .php,.html,.txt','uzantı'],['-t 50','thread'],['-recursion','rekürsif'],['-recursion-depth 2','derinlik'],['-r','yönlendirme izle'],
+               ['-rate 100','hız limiti']],
+        feroxbuster: [['-d 2','derinlik'],['-n','rekürsif yok'],['-x php,html,txt','uzantı'],['-t 50','thread'],['-C 404','hariç kod'],
+                      ['-s 200,301,302','yalnız kodlar'],['-r','yönlendirme izle'],['-A','rastgele UA'],['--auto-tune','oto hız'],
+                      ['--rate-limit 100','hız limiti'],['-e','link çıkar']],
+        smbmap: [["-u guest -p ''",'guest oturumu'],['-r','paylaşım içeriği'],['-R','rekürsif liste'],['--depth 3','derinlik'],
+                 ['-d WORKGROUP','domain'],['-P 445','port'],['-q','sessiz'],['--no-banner','banner yok']],
+        subfinder: [['-all','tüm kaynaklar'],['-recursive','rekürsif'],['-active','yalnız çözümlenenler'],['-active -ip','çözümlenen + IP'],
+                    ['-s crtsh,hackertarget','yalnız seçili kaynaklar'],['-es github','kaynak hariç'],['-t 20','thread'],['-timeout 30','zaman aşımı'],
+                    ['-max-time 5','en fazla 5 dk'],['-rl 10','hız limiti']],
+        rustscan: [['--ulimit 5000','ulimit'],['-r 1-65535','tüm portlar'],['--top','en yaygın 1000'],['-p 21,22,80,443,445,3389','seçili portlar'],
+                   ['-e 9100','port hariç'],['-b 4500','batch'],['-t 1500','zaman aşımı ms'],['--tries 2','deneme'],['--scan-order random','rastgele sıra'],
+                   ['--udp','UDP (2.3+)']]
     };
+    // Popular wordlists (max 5 per kind) offered next to every wordlist field
+    const WORDLISTS = {
+        web: [['/usr/share/wordlists/dirb/common.txt', 'dirb/common'],
+              ['/usr/share/wordlists/dirb/big.txt', 'dirb/big'],
+              ['/usr/share/wordlists/dirbuster/directory-list-2.3-medium.txt', 'dirbuster medium'],
+              ['/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt', 'raft-medium-dirs'],
+              ['/usr/share/seclists/Discovery/Web-Content/common.txt', 'seclists common']],
+        pass: [['/usr/share/wordlists/rockyou.txt', 'rockyou'],
+               ['/usr/share/wordlists/fasttrack.txt', 'fasttrack'],
+               ['/usr/share/john/password.lst', 'john password.lst'],
+               ['/usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt', '10k-most-common'],
+               ['/usr/share/seclists/Passwords/Leaked-Databases/rockyou-75.txt', 'rockyou-75']],
+        dns: [['/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt', 'top1m-5000'],
+              ['/usr/share/seclists/Discovery/DNS/subdomains-top1million-20000.txt', 'top1m-20000'],
+              ['/usr/share/seclists/Discovery/DNS/subdomains-top1million-110000.txt', 'top1m-110000'],
+              ['/usr/share/seclists/Discovery/DNS/bitquark-subdomains-top100000.txt', 'bitquark-100k'],
+              ['/usr/share/wordlists/dnsmap.txt', 'dnsmap']],
+    };
+    const WL_KIND = { gobuster: 'web', dirb: 'web', ffuf: 'web', feroxbuster: 'web', john: 'pass' };
+    const WL_DEFAULT = { web: '/usr/share/wordlists/dirb/common.txt', pass: '/usr/share/wordlists/rockyou.txt',
+                         dns: '/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt' };
+    // ffuf mode on the scan page (dir | vhost | subdomain); vhost / subdomain fuzz names, not paths
+    let FFUF_MODE = 'dir';
+    const FFUF_MODE_HINT = {
+        dir: 'URL\'deki FUZZ yerine (yoksa sonuna /FUZZ) wordlist kelimeleri denenir.',
+        vhost: 'Aynı sunucuya Host: FUZZ.<domain> başlığıyla istek atar; -ac her bilinmeyen vhost\'un döndürdüğü varsayılan sayfayı eler. Hedef bir domain olmalı (lab makinesi için /etc/hosts\'a ekleyin).',
+        subdomain: 'http://FUZZ.<domain> adreslerini dener; alt alan adlarının DNS\'te çözülmesi gerekir (lab makinelerinde genelde vhost modu işe yarar).',
+    };
+    const wlKind = (tool, mode) => tool === 'ffuf' && mode && mode !== 'dir' ? 'dns' : WL_KIND[tool];
+    // Suggestion chips for a wordlist input; data-wl / data-for are read by one click handler
+    function wlChipsHTML(tool, inputId, current, kind) {
+        kind = kind || WL_KIND[tool]; if (!kind) return '';
+        const cur = current || '';
+        return '<span class="chip-l">öneri</span>' + WORDLISTS[kind].map(([path, name]) =>
+            `<span class="chip${cur === path ? ' on' : ''}" data-wl="${esc(path)}" data-for="${esc(inputId)}" title="${esc(path)}">${esc(name)}</span>`).join('');
+    }
+    document.addEventListener('click', e => {
+        const c = e.target.closest('[data-wl]'); if (!c) return;
+        const input = document.getElementById(c.dataset.for); if (!input) return;
+        input.value = c.dataset.wl;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     // Which tools use the target as a URL vs raw target
     function buildBody(tool, target, params, wordlist, scanId) {
         const b = { scan_id: scanId };
@@ -631,13 +1046,290 @@
             case 'nikto': b.target = target.startsWith('http') ? target : 'http://' + target; b.additional_args = p; break;
             case 'sqlmap': b.url = target.startsWith('http') ? target : 'http://' + target; b.additional_args = p; break;
             case 'enum4linux': b.target = target; b.additional_args = p || '-a'; break;
-            case 'metasploit': b.module = target; b.options = {}; break;
             case 'hydra': b.target = target; b.service = 'ssh'; b.additional_args = p; break;
             case 'john': b.hash_file = target; if (wordlist) b.wordlist = wordlist; b.additional_args = p; break;
             case 'wpscan': b.url = target.startsWith('http') ? target : 'http://' + target; b.additional_args = p; break;
+            case 'nuclei': b.url = target.startsWith('http') ? target : 'http://' + target; b.additional_args = p; break;
+            case 'ffuf':
+                if (FFUF_MODE !== 'dir') b.mode = FFUF_MODE;
+                // falls through
+            case 'feroxbuster':
+                b.url = target.startsWith('http') ? target : 'http://' + target;
+                if (wordlist) b.wordlist = wordlist; b.additional_args = p; break;
+            case 'smbmap': b.target = target; b.additional_args = p; break;
+            case 'subfinder': b.domain = target; b.additional_args = p; break;
+            case 'rustscan': b.target = target; b.additional_args = p || '--ulimit 5000'; break;
         }
         return b;
     }
+
+    // ---------- New scan form: tool cards, mode switch, command preview ----------
+    const TOOL_CARDS = [
+        ['nmap', 'Port ve servis keşfi', 'ağ'], ['rustscan', 'Hızlı port taraması', 'ağ'],
+        ['gobuster', 'Dizin ve dosya keşfi', 'web'], ['dirb', 'Klasik web dizin tarayıcı', 'web'],
+        ['ffuf', 'Hızlı web fuzzer', 'web'], ['feroxbuster', 'Rekürsif içerik keşfi', 'web'],
+        ['nikto', 'Web sunucu zafiyetleri', 'web'], ['nuclei', 'Şablon tabanlı zafiyet', 'web'],
+        ['sqlmap', 'SQL injection testi', 'web'], ['wpscan', 'WordPress denetimi', 'web'],
+        ['enum4linux', 'SMB / Samba numaralandırma', 'ağ'], ['smbmap', 'SMB paylaşım izinleri', 'ağ'],
+        ['subfinder', 'Alt alan adı keşfi', 'ağ'], ['hydra', 'Parola denemesi', 'kimlik'],
+        ['john', 'Hash kırma', 'kimlik'],
+    ];
+    const TARGET_HINT = { nmap: 'IP, domain veya CIDR', gobuster: 'URL veya host', dirb: 'URL veya host',
+        nikto: 'URL veya host', sqlmap: 'parametreli URL', enum4linux: 'IP veya host',
+        hydra: 'IP veya host', john: 'hash dosyasının yolu', wpscan: 'URL veya host',
+        nuclei: 'URL veya host', ffuf: 'URL (FUZZ ile) veya host', feroxbuster: 'URL veya host',
+        smbmap: 'IP veya host', subfinder: 'domain (ör. example.com)', rustscan: 'IP veya host',
+        recon: 'tek host (IP veya domain)' };
+    let TOOL_AVAIL = null;          // { tool: true/false } from /api/tools/available
+    let lastSingleTool = 'nmap';    // restored when leaving recon mode
+
+    function renderToolPick() {
+        const cur = document.getElementById('tool').value;
+        document.getElementById('tool-pick').innerHTML = TOOL_CARDS.map(([t, desc, cat]) => {
+            const off = TOOL_AVAIL && TOOL_AVAIL[t] === false;
+            return `<button type="button" class="tp${t === cur ? ' on' : ''}${off ? ' off' : ''}" data-tool="${t}"
+                title="${off ? 'Sunucuda bulunamadı' : ''}"><b>${t}</b><span>${desc}</span><em>${cat}${off ? ' · bulunamadı' : ''}</em></button>`;
+        }).join('');
+        if (TOOL_AVAIL) {
+            const n = TOOL_CARDS.filter(([t]) => TOOL_AVAIL[t]).length;
+            document.getElementById('tool-pick-sub').textContent = `${n} / ${TOOL_CARDS.length} kurulu`;
+        }
+    }
+    function setTool(t) {
+        const sel = document.getElementById('tool');
+        if (sel.value !== 'recon') lastSingleTool = sel.value;
+        sel.value = t;
+        onToolChange();
+    }
+    // Called at the end of onToolChange(): everything that depends on the tool
+    function syncScanForm() {
+        const tool = document.getElementById('tool').value;
+        const recon = tool === 'recon';
+        if (!recon) lastSingleTool = tool;
+        document.querySelectorAll('#sf-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === (recon ? 'recon' : 'single')));
+        document.getElementById('tool-card').hidden = recon;
+        document.getElementById('params-step').textContent = recon ? '2' : '3';
+        document.getElementById('params-title').textContent = recon ? 'Akış adımları' : 'Parametreler';
+        document.getElementById('params-tool').textContent = recon ? flowLabel() : tool;
+        const ffufNames = tool === 'ffuf' && FFUF_MODE !== 'dir';
+        document.getElementById('ffuf-mode-field').style.display = tool === 'ffuf' ? 'block' : 'none';
+        document.querySelectorAll('#ffuf-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === FFUF_MODE));
+        document.getElementById('ffuf-mode-hint').textContent = FFUF_MODE_HINT[FFUF_MODE];
+        const kind = wlKind(tool, FFUF_MODE);
+        document.getElementById('wordlist').placeholder = WL_DEFAULT[kind] || WL_DEFAULT.web;
+        document.getElementById('wl-chips').innerHTML = wlChipsHTML(tool, 'wordlist', document.getElementById('wordlist').value.trim(), kind);
+        document.getElementById('target-hint').textContent = ffufNames ? 'domain veya URL (ör. site.thm)' : (TARGET_HINT[tool] || '');
+        if (tool === 'ffuf') {
+            document.getElementById('target').placeholder = ffufNames ? 'site.thm' : 'http://example.com/FUZZ';
+            document.getElementById('param-help').textContent = '— ' + (ffufNames
+                ? 'sonuç filtresi için -fs / -fw / -fc (verilirse -ac eklenmez)' : PARAM_HELP.ffuf);
+        }
+        document.getElementById('save-tpl-btn').style.display = recon ? 'none' : '';
+        document.querySelectorAll('#tool-pick .tp').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+        updatePreview();
+    }
+
+    document.getElementById('ffuf-mode').addEventListener('click', e => {
+        const b = e.target.closest('[data-m]'); if (!b) return;
+        FFUF_MODE = b.dataset.m;
+        syncScanForm();
+    });
+
+    // Shell quoting like the server's shlex.quote, so the preview matches
+    function shq(v) {
+        if (v === '') return "''";
+        return /^[\w@%+=:,.\/-]+$/.test(v) ? v : "'" + v.replace(/'/g, `'"'"'`) + "'";
+    }
+    const joinArgs = (...a) => a.filter(Boolean).join(' ');
+    // The command the server will run for a single-tool scan (mirrors kali_server.py)
+    function cmdLines(tool, raw, p, wl, mode) {
+        const T = raw ? shq(raw) : '<hedef>';
+        const U = raw ? shq(raw.startsWith('http') ? raw : 'http://' + raw) : '<url>';
+        const W = shq(wl || WL_DEFAULT[wlKind(tool, mode)] || '');
+        switch (tool) {
+            case 'nmap': return [joinArgs('nmap -sV', p, T)];
+            case 'gobuster': return [joinArgs('gobuster dir -u', U, '-w', W, p)];
+            case 'dirb': return [joinArgs('dirb', U, W, p)];
+            case 'nikto': return [joinArgs('nikto -h', U, p)];
+            case 'sqlmap': return [joinArgs('sqlmap -u', U, '--batch', p)];
+            case 'enum4linux': return [joinArgs('enum4linux', p || '-a', T)];
+            case 'wpscan': return [joinArgs('wpscan --url', U, p)];
+            case 'john': return [joinArgs('john', '--wordlist=' + W, p, T)];
+            case 'nuclei': return [joinArgs('nuclei -u', U, '-jsonl -silent -nc', p)];
+            case 'ffuf': {
+                let u = raw ? (raw.startsWith('http') ? raw : 'http://' + raw) : '<url>';
+                if (!mode || mode === 'dir') {
+                    if (!u.includes('FUZZ') && !p.includes('FUZZ')) u = u.replace(/\/+$/, '') + '/FUZZ';
+                    return [joinArgs('ffuf -u', raw ? shq(u) : u, '-w', W, '-json -noninteractive', p)];
+                }
+                let host = '<domain>';
+                try { if (raw) host = new URL(u).hostname; } catch (e) { host = raw; }
+                if (raw && (/^[\d.]+$/.test(host) || host.startsWith('['))) return [`# ${mode} modu bir domain ister (ör. site.thm), IP değil`];
+                if (mode === 'vhost')
+                    return [joinArgs('ffuf -u', raw ? shq(u) : u, '-w', W, '-json -noninteractive', '-H', shq('Host: FUZZ.' + host),
+                                     /(^|\s)-(fs|fw|fl|fc|fr|ft|ac|acc)\b/.test(p) ? '' : '-ac', p)];
+                const su = raw ? u.replace(/^(https?:\/\/)/i, '$1FUZZ.') : 'http://FUZZ.<domain>';
+                return [joinArgs('ffuf -u', raw ? shq(su) : su, '-w', W, '-json -noninteractive', p)];
+            }
+            case 'feroxbuster': return [joinArgs('feroxbuster -u', U, '-w', W, '--no-state -q',
+                                                 /^https/i.test(raw) ? '-k' : '', p)];
+            case 'smbmap': return [joinArgs('smbmap -H', T, p)];
+            case 'subfinder': return [joinArgs('subfinder -d', T, '-silent', p)];
+            case 'rustscan': return [joinArgs('rustscan -a', T, '-g', p || '--ulimit 5000')];
+            case 'recon': return flowLines(raw);
+            default: return ['# ' + tool + ' komutu sunucuda oluşturulur'];
+        }
+    }
+    function renderCmd(el, lines) {
+        el.innerHTML = lines.map(l => {
+            if (l.startsWith('#')) return `<span class="c">${esc(l)}</span>`;
+            const i = l.indexOf(' ');
+            return i < 0 ? `<span class="t">${esc(l)}</span>` : `<span class="t">${esc(l.slice(0, i))}</span>${esc(l.slice(i))}`;
+        }).join('\n');
+    }
+
+    // ---------- Recon flow builder ----------
+    // Which tools a flow can chain comes from the server (recon.FLOW_TOOLS via
+    // /api/tools/available), so a tool added there shows up here by itself.
+    let FLOW_TOOLS = {
+        rustscan: { scope: 'host', args: '--ulimit 5000', wordlist: false, discovers: true, label: 'Hızlı port taraması (portları nmap\'e aktarır)' },
+        nmap: { scope: 'host', args: '-sV -T4 -Pn', wordlist: false, discovers: true, label: 'Port ve servis keşfi' },
+        enum4linux: { scope: 'host', args: '-a', wordlist: false, label: 'SMB / Samba numaralandırma' },
+        smbmap: { scope: 'host', args: '', wordlist: false, label: 'SMB paylaşımları ve izinleri' },
+        subfinder: { scope: 'host', args: '', wordlist: false, needs_domain: true, label: 'Alt alan adı keşfi (domain hedef)' },
+        gobuster: { scope: 'web', args: '-t 30', wordlist: true, label: 'Dizin ve dosya keşfi' },
+        dirb: { scope: 'web', args: '', wordlist: true, label: 'Klasik web dizin tarayıcı' },
+        ffuf: { scope: 'web', args: '', wordlist: true, label: 'Hızlı web fuzzer' },
+        feroxbuster: { scope: 'web', args: '-d 2', wordlist: true, label: 'Rekürsif içerik keşfi' },
+        nikto: { scope: 'web', args: '', wordlist: false, label: 'Web sunucu zafiyetleri' },
+        nuclei: { scope: 'web', args: '', wordlist: false, label: 'Şablon tabanlı zafiyet taraması' },
+        wpscan: { scope: 'web', args: '', wordlist: false, label: 'WordPress denetimi' },
+        sqlmap: { scope: 'web', args: '--crawl=2', wordlist: false, label: 'SQL injection (sayfaları tarayarak)' },
+    };
+    let FLOW_MAX = 10;
+    const FLOW_ORDER = ['rustscan', 'nmap', 'enum4linux', 'smbmap', 'subfinder', 'gobuster', 'dirb', 'ffuf',
+                        'feroxbuster', 'nikto', 'nuclei', 'wpscan', 'sqlmap'];
+    const flowStep = tool => ({ tool, args: FLOW_TOOLS[tool].args || '', ...(FLOW_TOOLS[tool].wordlist ? { wordlist: '' } : {}) });
+    let FLOW = ['nmap', 'gobuster', 'nikto'].map(flowStep);
+    const flowLabel = () => FLOW.length ? FLOW.map(s => s.tool).join(' → ') : 'adım yok';
+
+    function renderFlow() {
+        const box = document.getElementById('flow-steps');
+        box.innerHTML = FLOW.length ? FLOW.map((s, i) => {
+            const spec = FLOW_TOOLS[s.tool] || {};
+            const off = TOOL_AVAIL && TOOL_AVAIL[s.tool] === false;
+            const wlId = `flow-wl-${i}`;
+            return `<div class="fstep${off ? ' off' : ''}" data-i="${i}">
+                <div class="fs-h"><span class="rno">${i + 1}</span><b>${esc(s.tool)}</b>
+                    <span class="tag${spec.scope === 'web' ? ' web' : ''}" title="${spec.scope === 'web' ? 'bulunan her web portunda' : 'hedefte bir kez'}">${spec.scope === 'web' ? 'web' : 'host'}</span>
+                    <span class="d">${esc(spec.label || '')}${off ? ' · sunucuda bulunamadı' : ''}</span><span class="sp"></span>
+                    <button type="button" class="lnk ic" data-mv="-1" title="Yukarı taşı"${i === 0 ? ' disabled' : ''}><svg class="i"><use href="#i-up"/></svg></button>
+                    <button type="button" class="lnk ic" data-mv="1" title="Aşağı taşı"${i === FLOW.length - 1 ? ' disabled' : ''}><svg class="i"><use href="#i-down"/></svg></button>
+                    <button type="button" class="lnk ic del" data-rm title="Adımı kaldır"><svg class="i"><use href="#i-x"/></svg></button></div>
+                <div class="fs-row"><span>parametre</span><input type="text" data-k="args" value="${esc(s.args)}" placeholder="parametresiz" spellcheck="false" autocomplete="off"></div>
+                ${spec.wordlist ? `<div class="fs-row"><span>wordlist</span><input type="text" id="${wlId}" data-k="wordlist" value="${esc(s.wordlist || '')}" placeholder="${esc(WL_DEFAULT.web)}" spellcheck="false" autocomplete="off"></div>
+                <div class="param-chips wl-chips">${wlChipsHTML(s.tool, wlId, s.wordlist)}</div>` : ''}
+            </div>`;
+        }).join('') : '<div class="flow-empty">Akışta adım yok. Aşağıdan araç ekleyin.</div>';
+        const full = FLOW.length >= FLOW_MAX;
+        const tools = [...FLOW_ORDER.filter(t => FLOW_TOOLS[t]), ...Object.keys(FLOW_TOOLS).filter(t => !FLOW_ORDER.includes(t))];
+        document.getElementById('flow-add').innerHTML = tools.map(t => {
+            const off = TOOL_AVAIL && TOOL_AVAIL[t] === false;
+            return `<button type="button" data-add="${esc(t)}"${full ? ' disabled' : ''} class="${off ? 'off' : ''}" title="${esc(FLOW_TOOLS[t].label || '')}${off ? ' (sunucuda bulunamadı)' : ''}">+ ${esc(t)} <i>${FLOW_TOOLS[t].scope === 'web' ? 'web' : 'host'}</i></button>`;
+        }).join('');
+        document.getElementById('flow-left').textContent = full ? `· en fazla ${FLOW_MAX} adım` : `· ${FLOW.length} / ${FLOW_MAX}`;
+        if (document.getElementById('tool').value === 'recon') document.getElementById('params-tool').textContent = flowLabel();
+        updatePreview();
+    }
+    document.getElementById('flow-add').addEventListener('click', e => {
+        const b = e.target.closest('[data-add]');
+        if (!b || FLOW.length >= FLOW_MAX) return;
+        FLOW.push(flowStep(b.dataset.add));
+        renderFlow();
+    });
+    document.getElementById('flow-steps').addEventListener('click', e => {
+        const row = e.target.closest('.fstep'); if (!row) return;
+        const i = +row.dataset.i, mv = e.target.closest('[data-mv]');
+        if (mv && !mv.disabled) {
+            const j = i + +mv.dataset.mv;
+            [FLOW[i], FLOW[j]] = [FLOW[j], FLOW[i]];
+            renderFlow();
+        } else if (e.target.closest('[data-rm]')) {
+            FLOW.splice(i, 1);
+            renderFlow();
+        }
+    });
+    document.getElementById('flow-steps').addEventListener('input', e => {
+        const k = e.target.dataset.k, row = e.target.closest('.fstep');
+        if (!k || !row) return;
+        FLOW[+row.dataset.i][k] = e.target.value;
+        if (k === 'wordlist') row.querySelectorAll('.wl-chips .chip[data-wl]').forEach(c => c.classList.toggle('on', c.dataset.wl === e.target.value.trim()));
+    });
+    // Preview of the flow: host steps on the target, web steps on each web URL
+    function flowLines(raw) {
+        if (!FLOW.length) return ['# akışta adım yok'];
+        const T = raw ? shq(raw) : '<hedef>';
+        const isIp = /^(\d{1,3}\.){3}\d{1,3}$/.test(raw) || raw.includes(':');
+        const lines = [];
+        let discovered = false, fastPorts = false, noted = false;
+        for (const s of FLOW) {
+            const a = (s.args || '').trim();
+            const spec = FLOW_TOOLS[s.tool] || {};
+            if (spec.scope !== 'web') {
+                if (spec.needs_domain && raw && isIp) { lines.push(`# ${s.tool} atlanır: hedef bir IP, domain gerekir`); continue; }
+                switch (s.tool) {
+                    case 'nmap': lines.push(joinArgs('nmap', a, fastPorts && !/(^|\s)-p/.test(a) ? '-p <rustscan portları>' : '', T)); break;
+                    case 'rustscan': lines.push(joinArgs('rustscan -a', T, '-g', a)); fastPorts = true; break;
+                    case 'enum4linux': lines.push(joinArgs('enum4linux', a || '-a', T)); break;
+                    case 'smbmap': lines.push(joinArgs('smbmap -H', T, a)); break;
+                    case 'subfinder': lines.push(joinArgs('subfinder -d', T, '-silent', a)); break;
+                    default: lines.push(joinArgs(s.tool, a, T));
+                }
+                if (spec.discovers) { discovered = true; noted = false; }
+                continue;
+            }
+            if (!noted) {
+                lines.push(discovered ? '# port taramasının bulduğu her http/https portunda:' : `# önce port taraması yok: http://${raw || '<hedef>'} üzerinde`);
+                noted = true;
+            }
+            const U = discovered ? '<web-url>' : (raw ? 'http://' + raw : '<url>');
+            const W = (s.wordlist || '').trim() || WL_DEFAULT.web;
+            switch (s.tool) {
+                case 'gobuster': lines.push(joinArgs('gobuster dir -u', U, '-w', W, a)); break;
+                case 'dirb': lines.push(joinArgs('dirb', U, W, a)); break;
+                case 'ffuf': lines.push(joinArgs('ffuf -u', U + '/FUZZ', '-w', W, '-json -noninteractive', a)); break;
+                case 'feroxbuster': lines.push(joinArgs('feroxbuster -u', U, '-w', W, '--no-state -q', a)); break;
+                case 'nikto': lines.push(joinArgs('nikto -h', U, a)); break;
+                case 'nuclei': lines.push(joinArgs('nuclei -u', U, '-jsonl -silent -nc', a)); break;
+                case 'wpscan': lines.push(joinArgs('wpscan --url', U, a)); break;
+                case 'sqlmap': lines.push(joinArgs('sqlmap -u', U, '--batch', a)); break;
+                default: lines.push(joinArgs(s.tool, U, a));
+            }
+        }
+        return lines;
+    }
+
+    function updatePreview() {
+        const val = id => document.getElementById(id).value.trim();
+        const tool = val('tool');
+        renderCmd(document.getElementById('cmd-preview'), cmdLines(tool, val('target'), val('params'), val('wordlist'), FFUF_MODE));
+        updateQuickPreview();
+        document.getElementById('pm-tool').textContent = tool === 'recon' ? 'zincirleme recon' : tool;
+        const to = tool === 'recon' ? val('rc-timeout') : val('timeout');
+        const def = TOOL_TIMEOUTS[tool] || TOOL_TIMEOUTS['default'];
+        const mins = s => s >= 60 && s % 60 === 0 ? s / 60 + ' dk' : fmtSecs(s);
+        document.getElementById('pm-timeout').textContent = to ? mins(+to) : (tool === 'recon' ? 'adım varsayılanı' : def ? mins(def) + ' · varsayılan' : 'varsayılan');
+    }
+    document.getElementById('tool-pick').addEventListener('click', e => {
+        const b = e.target.closest('.tp'); if (b) setTool(b.dataset.tool);
+    });
+    document.querySelectorAll('#sf-mode button').forEach(b => {
+        b.onclick = () => setTool(b.dataset.mode === 'recon' ? 'recon' : lastSingleTool);
+    });
+    document.getElementById('v-scan').addEventListener('input', updatePreview);
+    document.getElementById('v-scan').addEventListener('change', updatePreview);
+    document.getElementById('copy-preview').onclick = e =>
+        copyText(document.getElementById('cmd-preview').textContent, e.currentTarget);
 
     // ---------- Line icons (instead of emoji) ----------
     const svgIcon = d => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -654,7 +1346,7 @@
     // ---------- Theme ----------
     function applyTheme(t) {
         document.documentElement.setAttribute('data-theme', t);
-        document.getElementById('theme-btn').innerHTML = t === 'dark' ? ICON.moon : ICON.sun;
+        document.querySelectorAll('#theme-seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
         try { localStorage.setItem('kmcp-theme', t); } catch(e){}
     }
     function toggleTheme() {
@@ -666,18 +1358,46 @@
         try { t = localStorage.getItem('kmcp-theme') || 'dark'; } catch(e){}
         applyTheme(t);
     })();
+    document.querySelectorAll('#theme-seg button').forEach(b => { b.onclick = () => applyTheme(b.dataset.t); });
+
+    // ---------- Pages (hash router) ----------
+    // "recon" is not a page of its own yet: it shows the overview with the Recon tab open.
+    const VIEWS = { overview: 'Genel bakış', scan: 'Yeni tarama', recon: 'Recon akışları',
+                    history: 'Geçmiş', templates: 'Şablonlar', reports: 'Raporlar', tools: 'Araçlar' };
+    function showView(key) {
+        const view = key === 'recon' ? 'overview' : key;
+        document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
+        document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.r === key));
+        document.getElementById('crumb').textContent = VIEWS[key];
+        // pages that show server state refresh it when opened
+        if (key === 'reports') loadReportWorkflows();
+        if (key === 'tools') loadServerInfo();
+    }
+    function route() {
+        const h = location.hash.replace(/^#\/?/, '');
+        const key = VIEWS[h] ? h : 'overview';
+        showView(key);
+        if (key === 'recon') switchTab('recon');
+        else if (key === 'overview' && document.getElementById('panel-recon').classList.contains('active')) switchTab('live');
+        window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', route);
+    // Open a page from code. pushState fires no hashchange, so a later
+    // switchTab() in the same click is not undone by a delayed route().
+    function goView(key) {
+        if (location.hash !== '#/' + key) history.pushState(null, '', '#/' + key);
+        showView(key);
+    }
 
     // ---------- Tool change UI ----------
     function onToolChange() {
         const tool = document.getElementById('tool').value;
         document.getElementById('param-help').textContent = PARAM_HELP[tool] ? '— ' + PARAM_HELP[tool] : '';
-        const chips = document.getElementById('chips');
-        chips.innerHTML = (CHIPS[tool] || []).map(c =>
-            `<span class="chip" onclick="addParam('${c[0].replace(/'/g,"\\'")}')"><b>${c[0]}</b> ${c[1]}</span>`).join('');
+        renderParamChips();
         // Wordlist only relevant for a few tools. In recon mode every step has
         // its own parameter (and gobuster its own wordlist) inside #recon-field.
         const recon = tool === 'recon';
-        const usesWordlist = ['gobuster','dirb','john'].includes(tool);
+        const usesWordlist = !!WL_KIND[tool];
         document.getElementById('wordlist-field').style.display = usesWordlist ? 'block' : 'none';
         document.getElementById('recon-field').style.display = recon ? 'block' : 'none';
         document.getElementById('params-field').style.display = recon ? 'none' : 'block';
@@ -685,9 +1405,12 @@
         updateTimeoutHelp();
         // Target placeholder
         const ph = { nmap:'192.168.1.10', gobuster:'example.com', dirb:'example.com', nikto:'example.com',
-            sqlmap:'http://example.com/page?id=1', enum4linux:'192.168.1.10', metasploit:'exploit/windows/smb/ms17_010',
-            hydra:'192.168.1.10', john:'/root/hashes.txt', wpscan:'example.com', recon:'192.168.1.10 (tek host)' };
+            sqlmap:'http://example.com/page?id=1', enum4linux:'192.168.1.10',
+            hydra:'192.168.1.10', john:'/root/hashes.txt', wpscan:'example.com', nuclei:'example.com',
+            ffuf:'http://example.com/FUZZ', feroxbuster:'example.com', smbmap:'192.168.1.10', subfinder:'example.com',
+            rustscan:'192.168.1.10', recon:'192.168.1.10 (tek host)' };
         document.getElementById('target').placeholder = ph[tool] || 'Hedef';
+        syncScanForm();
     }
     // Per-tool default timeouts come from /api/tools/available
     let TOOL_TIMEOUTS = {};
@@ -696,21 +1419,26 @@
         const t = TOOL_TIMEOUTS[tool] || TOOL_TIMEOUTS['default'];
         document.getElementById('timeout-help').textContent = t ? `— varsayılan ${Math.round(t / 60)} dk` : '';
     }
-    // Recon form: an unticked step is dimmed and its inputs are disabled
-    function onReconStepToggle(cb) {
-        const box = cb.closest('.rcfg');
-        box.classList.toggle('off', !cb.checked);
-        box.querySelectorAll('input[type=text]').forEach(i => { i.disabled = !cb.checked; });
-    }
     function addParam(txt) {
         const el = document.getElementById('params');
-        el.value = (el.value.trim() + ' ' + txt).trim();
+        el.value = toggleFlag(el.value, txt);
+        renderParamChips();
+        updatePreview();
     }
+    function renderParamChips() {
+        const tool = document.getElementById('tool').value;
+        document.getElementById('chips').innerHTML = (CHIPS[tool] || []).map(c =>
+            `<span class="chip${hasFlag(document.getElementById('params').value, c[0]) ? ' on' : ''}" onclick="addParam('${c[0].replace(/'/g, "\\'")}')"><b>${esc(c[0])}</b> ${esc(c[1])}</span>`).join('');
+    }
+    document.getElementById('params').addEventListener('input', renderParamChips);
 
     // ---------- Status / console helpers ----------
     function setStatus(msg, type='info') {
         const s = document.getElementById('status');
         s.textContent = msg; s.className = 'status show ' + type;
+        // same message under the live console (the form is on another page)
+        const m = document.getElementById('live-msg');
+        m.textContent = msg; m.className = 'live-msg ' + type;
     }
     function consoleEl() { return document.getElementById('console'); }
     let lineCount = 0, autoScroll = true;
@@ -723,15 +1451,17 @@
         const c = consoleEl();
         const first = c.querySelector('.empty');
         if (first) c.innerHTML = '';
-        const line = document.createElement('span');
+        // Line number in the gutter; the arrival time is in the tooltip
+        const line = document.createElement('div');
         line.className = 'line ' + cls;
-        const ts = document.createElement('span');
-        ts.className = 'ts';
-        ts.textContent = new Date().toLocaleTimeString('tr-TR');
+        line.title = new Date().toLocaleTimeString('tr-TR');
+        const num = document.createElement('span');
+        num.className = 'ln-n';
+        num.textContent = lineCount + 1;
         const tx = document.createElement('span');
         tx.className = 'tx';
         tx.textContent = text;
-        line.append(ts, tx);
+        line.append(num, tx);
         const q = document.getElementById('console-search').value.trim().toLowerCase();
         if (q && !text.toLowerCase().includes(q)) line.classList.add('hide');
         c.appendChild(line);
@@ -791,7 +1521,12 @@
     function setLiveRunning(on) {
         document.getElementById('live-dot').classList.toggle('on', on);
         document.getElementById('live-stop').style.display = on ? '' : 'none';
+        // quick-start button follows the scan form's run button
+        const go = document.getElementById('q-go');
+        go.disabled = on;
+        go.innerHTML = on ? '<span class="spinner"></span> Çalışıyor' : 'Başlat <kbd>↵</kbd>';
         if (on) setLiveInfo('');
+        updateLede();
     }
     function fmtSecs(sec) {
         sec = Math.round(sec || 0);
@@ -806,6 +1541,11 @@
         document.getElementById('panel-detail').classList.toggle('active', tab === 'detail');
         document.getElementById('panel-recon').classList.toggle('active', tab === 'recon');
         if (tab === 'recon') loadWorkflows();
+        // The tabs live on the overview page: bring it to the front (scan started,
+        // history item opened...) without adding a history entry.
+        const key = tab === 'recon' ? 'recon' : 'overview';
+        if (location.hash !== '#/' + key) history.replaceState(null, '', '#/' + key);
+        showView(key);
     }
     function esc(t){ const d=document.createElement('div'); d.textContent=t==null?'':t; return d.innerHTML; }
 
@@ -904,6 +1644,7 @@
         if (tool === 'recon') { runRecon(target); return; }
 
         scanning = true;
+        document.getElementById('live-stages').hidden = true;   // single scan: no step line
         currentScanId = 'scan_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
         socket.emit('join_scan', { scan_id: currentScanId });
 
@@ -1033,22 +1774,24 @@
         const wid = uuid4();
         socket.emit('join_scan', { scan_id: wid });
         const val = id => document.getElementById(id).value.trim();
-        const runGobuster = document.getElementById('rc-gobuster').checked;
-        const runNikto = document.getElementById('rc-nikto').checked;
+        if (!FLOW.length) {
+            socket.emit('leave_scan', { scan_id: wid });
+            setStatus('Akışa en az bir adım ekleyin', 'error');
+            return;
+        }
+        // Each step is sent as shown: args as typed (empty = no arguments),
+        // wordlist only when filled in (empty = server default)
         const body = {
             workflow_id: wid,
             target: target,
-            nmap_args: val('rc-nmap-args') || '-T4 -Pn',
-            run_gobuster: runGobuster,
-            run_nikto: runNikto,
+            steps: FLOW.map(s => {
+                const st = { tool: s.tool, args: (s.args || '').trim() };
+                if ((s.wordlist || '').trim()) st.wordlist = s.wordlist.trim();
+                return st;
+            }),
             max_web_targets: parseInt(val('rc-max') || '5', 10)
         };
-        // Send a step's fields only when filled in: an empty string would replace
-        // the server default (e.g. gobuster "-t 30") with "no arguments".
         if (val('rc-timeout')) body.step_timeout = parseInt(val('rc-timeout'), 10);
-        if (runGobuster && val('rc-gobuster-args')) body.gobuster_args = val('rc-gobuster-args');
-        if (runGobuster && val('rc-wordlist')) body.wordlist = val('rc-wordlist');
-        if (runNikto && val('rc-nikto-args')) body.nikto_args = val('rc-nikto-args');
         document.getElementById('run-btn').disabled = true;
         setStatus('Recon akışı başlatılıyor…', 'info');
         fetch(`${API}/api/workflows/recon`, {
@@ -1085,7 +1828,7 @@
         setStatus(resumed ? 'Devam eden recon akışı izleniyor…' : 'Recon akışı başladı — önce nmap çalışıyor…', 'info');
         setIndeterminate();
         switchTab('live');
-        if (wf) renderWorkflow(wf);
+        if (wf) { renderStages(wf); renderWorkflow(wf); }
         clearInterval(wfPollTimer);
         wfPollTimer = setInterval(pollWorkflow, 1500);
         pollWorkflow();
@@ -1100,6 +1843,7 @@
             const d = await r.json();
             const wf = d.workflow;
             if (!wf || id !== currentWorkflowId) return;
+            renderStages(wf);
             if (viewedWorkflowId === id) renderWorkflow(wf);
             const live = await streamSteps(wf);
             if (id !== currentWorkflowId) return;
@@ -1174,8 +1918,26 @@
             setStatus('Recon başarısız: ' + (wf.error || wf.status), 'error'); appendLine('✕ ' + (wf.error || 'Recon başarısız'), 'err');
         }
         loadHistory();
+        renderStages(wf);
         renderWorkflow(wf);
         switchTab('recon');
+    }
+
+    // Recon steps as one line above the console: done ✓, running, failed ✕, skipped –
+    function renderStages(wf) {
+        const box = document.getElementById('live-stages');
+        const steps = (wf && wf.steps) || [];
+        box.hidden = !steps.length;
+        const mark = { done: '✓', failed: '✕', cancelled: '✕', skipped: '–' };
+        box.innerHTML = steps.map((st, i) =>
+            (i ? '<span class="st-ln"></span>' : '') +
+            `<span class="st ${esc(st.status)}" title="${esc(st.target)}"><b>${mark[st.status] || st.index + 1}</b>${esc(st.tool)}${st.tool === 'nmap' ? '' : ' ' + esc(shortTarget(st.target))}</span>`
+        ).join('');
+    }
+    // "http://10.0.0.5:8080/" -> ":8080" (the host is already in the panel header)
+    function shortTarget(t) {
+        const m = /:(\d+)\/?$/.exec(t || '');
+        return m ? ':' + m[1] : (t || '');
     }
 
     function cancelRecon() {
@@ -1201,7 +1963,7 @@
         let html = `<div class="wf-head">
             <span class="wt">${esc(wf.target)}</span>
             <span class="wst ${esc(wf.status)}">${WST_LABEL[wf.status] || esc(wf.status)}</span>
-            <span class="wm">${steps.length ? `Adım ${Math.min(finished + 1, steps.length)} / ${steps.length}` : ''}</span>
+            <span class="wm">${steps.length ? `Adım ${Math.min(finished + 1, steps.length)} / ${steps.length}` : ''}${(wf.options && wf.options.steps) ? ' · ' + esc(wf.options.steps.map(s => s.tool).join(' → ')) : ''}</span>
             <span class="sp"></span>
             ${running ? `<button class="btn-sm" onclick="cancelRecon()">İptal</button>` : ''}
         </div>
@@ -1305,28 +2067,183 @@
 
     // ---------- History ----------
     let activeHist = null;
+    // ---------- Overview: greeting, summary line, recent scans ----------
+    let HIST_STATS = null;
+    function greet() {
+        const h = new Date().getHours();
+        document.getElementById('ov-greet').textContent =
+            h < 5 ? 'İyi geceler.' : h < 12 ? 'Günaydın.' : h < 18 ? 'İyi günler.' : h < 23 ? 'İyi akşamlar.' : 'İyi geceler.';
+    }
+    function updateLede() {
+        const parts = [];
+        if (currentWorkflowId) parts.push('Zincirleme recon çalışıyor');
+        else if (scanning) parts.push('Bir tarama çalışıyor');
+        if (HIST_STATS) {
+            const s = HIST_STATS;
+            parts.push(s.total ? `toplam ${s.total} tarama, %${Math.round((s.successful || 0) / s.total * 100)} başarı` : 'henüz tarama yok');
+        }
+        const txt = parts.join(' · ');
+        document.getElementById('ov-lede').textContent = txt ? txt.charAt(0).toLocaleUpperCase('tr-TR') + txt.slice(1) + '.' : '';
+    }
+    // "2 dk", "3 sa", "dün" ... for the recent list
+    function relTime(ts) {
+        if (!ts) return '';
+        const d = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(ts) ? ts : ts + 'Z');
+        const sec = (Date.now() - d) / 1000;
+        if (sec < 60) return 'şimdi';
+        if (sec < 3600) return Math.floor(sec / 60) + ' dk';
+        if (sec < 86400) return Math.floor(sec / 3600) + ' sa';
+        if (sec < 172800) return 'dün';
+        return d.toLocaleDateString('tr-TR');
+    }
+    function renderRecent(list) {
+        const box = document.getElementById('ov-recent');
+        if (!list.length) { box.innerHTML = '<div class="empty-state">Henüz tarama yok</div>'; return; }
+        box.innerHTML = list.map(c => {
+            const tool = (c.command || '').trim().split(/\s+/)[0];
+            const st = c.timed_out ? ['warn', 'zaman aşımı'] : c.success ? ['ok', 'tamam'] : ['err', 'başarısız'];
+            return `<div class="rrow" onclick="showDetail('${esc(c.id)}')">
+                <b>${esc(tool)} <span style="color:var(--muted);font-weight:400">${esc(c.target || '')}</span></b><span class="badge ${st[0]}">${st[1]}</span>
+                <small>${fmtSecs(c.duration)}</small><small style="text-align:right">${relTime(c.timestamp)}</small>
+            </div>`;
+        }).join('');
+    }
+
+    // The history page filters on the client; the server returns at most 500
+    let HIST = [];
+    const H = { q: '', status: '', tool: '', page: 0, size: 25, sel: null };
+    const histTool = c => (c.command || '').trim().split(/\s+/)[0];
+    const histStatus = c => c.timed_out ? 'timeout' : c.success ? 'ok' : 'err';
+    const STATUS_PILL = { ok: ['ok', 'tamam'], err: ['err', 'başarısız'], timeout: ['warn', 'zaman aşımı'] };
+    function shortTime(ts) {
+        if (!ts) return '';
+        const d = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(ts) ? ts : ts + 'Z');
+        return d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
     function loadHistory() {
-        fetch(`${API}/api/history?limit=30`).then(r => r.json()).then(data => {
+        fetch(`${API}/api/history?limit=500`).then(r => r.json()).then(data => {
             document.getElementById('s-total').textContent = data.total_count || 0;
-            const hist = data.history || [];
+            HIST = data.history || [];
             if (data.stats && data.stats.total > 0) {
                 document.getElementById('s-rate').innerHTML = Math.round((data.stats.successful / data.stats.total) * 100) + '<small>%</small>';
             } else {
                 document.getElementById('s-rate').innerHTML = '0<small>%</small>';
             }
-            const box = document.getElementById('history');
-            if (!hist.length) { box.innerHTML = '<div class="empty-state">Henüz tarama yok</div>'; return; }
-            box.innerHTML = hist.map(c => {
-                const tool = (c.command || '').trim().split(/\s+/)[0];
-                const cls = c.success ? 'ok' : 'err';
-                const t = fmtTime(c.timestamp);
-                return `<div class="hist ${cls} ${c.id===activeHist?'active':''}" onclick="showDetail('${c.id}')">
-                    <div class="top"><span class="tool">${esc(tool)}</span><span class="badge ${cls}">${c.success?'OK':'FAIL'}</span></div>
-                    <div class="cmd">${esc(c.command)}</div>
-                    <div class="meta">${(c.duration||0).toFixed(2)}s • ${t}</div>
-                </div>`;
-            }).join('');
+            HIST_STATS = { total: data.total_count || 0, ...(data.stats || {}) };
+            updateLede();
+            renderRecent(HIST.slice(0, 6));
+            const s = HIST_STATS;
+            document.getElementById('h-lede').textContent = s.total
+                ? `${s.total} tarama · %${Math.round((s.successful || 0) / s.total * 100)} başarı` + (s.total > HIST.length ? ` · son ${HIST.length} gösteriliyor` : '')
+                : 'Henüz tarama yok.';
+            const toolSel = document.getElementById('h-tool'), cur = toolSel.value;
+            const tools = [...new Set(HIST.map(histTool))].filter(Boolean).sort();
+            toolSel.innerHTML = '<option value="">Araç: tümü</option>' + tools.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+            toolSel.value = tools.includes(cur) ? cur : '';
+            H.tool = toolSel.value;
+            renderHistoryTable();
+            renderReportScans();
+            renderToolsTable();
         }).catch(e => console.log('history err', e));
+    }
+    function renderHistoryTable() {
+        const q = H.q.toLocaleLowerCase('tr-TR');
+        const base = HIST.filter(c => (!H.tool || histTool(c) === H.tool) &&
+            (!q || `${c.target || ''} ${c.command || ''}`.toLocaleLowerCase('tr-TR').includes(q)));
+        const cnt = { '': base.length, ok: 0, err: 0, timeout: 0 };
+        base.forEach(c => cnt[histStatus(c)]++);
+        ['all', 'ok', 'err', 'timeout'].forEach(k => { document.getElementById('hc-' + k).textContent = cnt[k === 'all' ? '' : k]; });
+        const rows = H.status ? base.filter(c => histStatus(c) === H.status) : base;
+        const pages = Math.max(1, Math.ceil(rows.length / H.size));
+        H.page = Math.min(H.page, pages - 1);
+        const slice = rows.slice(H.page * H.size, (H.page + 1) * H.size);
+        const box = document.getElementById('history');
+        if (!slice.length) {
+            box.innerHTML = `<tr><td colspan="6" class="hist-empty">${HIST.length ? 'Filtreye uyan tarama yok' : 'Henüz tarama yok'}</td></tr>`;
+        } else {
+            box.innerHTML = slice.map(c => {
+                const [pc, pl] = STATUS_PILL[histStatus(c)];
+                return `<tr class="click${c.id === H.sel ? ' sel' : ''}" data-id="${esc(c.id)}">
+                    <td class="mono">${esc(histTool(c))}</td>
+                    <td class="mono"><div class="ell" style="max-width:220px" title="${esc(c.target || '')}">${esc(c.target || '—')}</div></td>
+                    <td class="mono dim"><div class="ell" title="${esc(c.command)}">${esc(c.command)}</div></td>
+                    <td class="mono dim">${fmtSecs(c.duration)}</td>
+                    <td><span class="pill ${pc}">${pl}</span></td>
+                    <td class="mono dim r">${shortTime(c.timestamp)}</td></tr>`;
+            }).join('');
+        }
+        const from = rows.length ? H.page * H.size + 1 : 0;
+        document.getElementById('h-count').textContent = `${from}–${H.page * H.size + slice.length} / ${rows.length}`;
+        document.getElementById('h-prev').disabled = H.page === 0;
+        document.getElementById('h-next').disabled = H.page >= pages - 1;
+    }
+    document.getElementById('h-q').addEventListener('input', e => { H.q = e.target.value.trim(); H.page = 0; renderHistoryTable(); });
+    document.getElementById('h-tool').addEventListener('change', e => { H.tool = e.target.value; H.page = 0; renderHistoryTable(); });
+    document.querySelectorAll('#h-status button').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#h-status button').forEach(x => x.classList.toggle('on', x === b));
+        H.status = b.dataset.s; H.page = 0; renderHistoryTable();
+    });
+    document.getElementById('h-prev').onclick = () => { H.page--; renderHistoryTable(); };
+    document.getElementById('h-next').onclick = () => { H.page++; renderHistoryTable(); };
+    document.getElementById('history').addEventListener('click', e => {
+        const tr = e.target.closest('tr[data-id]'); if (tr) openHistDrawer(tr.dataset.id);
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && H.sel && !document.getElementById('tpl-modal').classList.contains('show')) closeHistDrawer();
+    });
+    function closeHistDrawer() {
+        H.sel = null;
+        document.getElementById('h-split').classList.add('closed');
+        renderHistoryTable();
+    }
+    const SEV_COLOR = { high: '--high', medium: '--med', low: '--low', info: '--info' };
+    const SEV_TR = { high: 'yüksek', medium: 'orta', low: 'düşük', info: 'bilgi' };
+    function openHistDrawer(id) {
+        H.sel = id;
+        renderHistoryTable();
+        const dr = document.getElementById('h-drawer');
+        document.getElementById('h-split').classList.remove('closed');
+        dr.innerHTML = '<div class="dsec faint">Yükleniyor…</div>';
+        Promise.all([
+            fetch(`${API}/api/history/${id}`).then(r => r.json()),
+            fetch(`${API}/api/history/${id}/findings`).then(r => r.json()).catch(() => null),
+        ]).then(([d, f]) => {
+            if (H.sel !== id) return;   // another row was clicked meanwhile
+            const c = d.command;
+            if (!c) { dr.innerHTML = '<div class="dsec faint">Kayıt bulunamadı</div>'; return; }
+            const [pc, pl] = STATUS_PILL[histStatus(c)];
+            const tool = histTool(c);
+            let html = `<div class="card-head"><span class="tag">${esc(tool)}</span><h2 style="flex:1" title="${esc(c.target || '')}">${esc(c.target || '—')}</h2>
+                    <span class="pill ${pc}">${pl}</span><button class="lnk ic" title="Kapat (Esc)" onclick="closeHistDrawer()"><svg class="i"><use href="#i-x"/></svg></button></div>
+                <div class="dsec"><div class="sec-l">Komut</div><div class="codeblock" id="d-cmd"></div></div>
+                <div class="dsec"><dl class="kv">
+                    <dt>Tarih</dt><dd>${esc(fmtTime(c.timestamp))}</dd>
+                    <dt>Süre</dt><dd>${fmtSecs(c.duration)}</dd>
+                    <dt>Çıkış kodu</dt><dd>${esc(c.return_code)}${c.timed_out ? ' · zaman aşımı' : ''}</dd>
+                    <dt>Çıktı</dt><dd>${(c.stdout || '').split('\n').filter(Boolean).length} satır${c.stderr ? ' · stderr var' : ''}</dd>
+                    <dt>Kayıt ID</dt><dd class="faint">${esc(c.id)}</dd>
+                </dl></div>`;
+            if (f && f.supported !== false) {
+                const s = f.summary || {};
+                const items = [...(f.findings || [])].sort((a, b) => ['high', 'medium', 'low', 'info'].indexOf(a.severity) - ['high', 'medium', 'low', 'info'].indexOf(b.severity));
+                const ports = f.ports || [];
+                const bars = ['high', 'medium', 'low', 'info'].filter(k => s[k]).map(k => `<i style="flex:${s[k]};background:var(${SEV_COLOR[k]})"></i>`).join('');
+                html += `<div class="dsec" style="padding-bottom:10px"><div class="sec-l">Bulgular · ${items.length}${ports.length ? ` &nbsp;·&nbsp; açık port · ${ports.length}` : ''}</div>
+                    ${bars ? `<div class="sevbar">${bars}</div>` : '<div class="faint" style="font-size:12px">Öne çıkan bulgu yok</div>'}</div>`;
+                html += items.slice(0, 8).map(it => `<div class="dfind"><span class="bar" style="background:var(${SEV_COLOR[it.severity] || '--info'})"></span>
+                    <div><h4>${esc(it.title)}</h4>${it.detail ? `<p>${esc(String(it.detail).slice(0, 160))}</p>` : ''}</div>
+                    <span class="sv" style="color:var(${SEV_COLOR[it.severity] || '--info'})">${SEV_TR[it.severity] || esc(it.severity)}</span></div>`).join('');
+                if (items.length > 8) html += `<div class="dsec faint" style="font-size:12px">+${items.length - 8} bulgu daha · tümü Genel bakış'ta</div>`;
+            }
+            html += `<div class="dsec dact">
+                    <button class="gbtn primary" onclick="downloadReport('${esc(c.id)}')"><svg class="i"><use href="#i-dl"/></svg>PDF rapor</button>
+                    <button class="gbtn" onclick="showDetail('${esc(c.id)}'); goView('overview')"><svg class="i"><use href="#i-open"/></svg>Detayda aç</button>
+                </div>`;
+            dr.innerHTML = html;
+            const i = (c.command || '').indexOf(' ');
+            document.getElementById('d-cmd').innerHTML = i < 0 ? `<span class="t">${esc(c.command)}</span>`
+                : `<span class="t">${esc(c.command.slice(0, i))}</span>${esc(c.command.slice(i))}`;
+        }).catch(() => { dr.innerHTML = '<div class="dsec faint">Detay yüklenemedi</div>'; });
     }
 
     const SEV_LABEL = { high: 'YÜKSEK', medium: 'ORTA', low: 'DÜŞÜK', info: 'BİLGİ' };
@@ -1441,29 +2358,132 @@
 
     // ---------- PDF reports ----------
     function downloadReport(id) { window.open(`${API}/api/history/${id}/report`, '_blank'); }
-    function downloadSummary() {
+    function downloadSummary(limit) {
+        const url = `${API}/api/report/summary` + (limit ? `?limit=${limit}` : '');
         // Guard: no scans -> friendly message instead of a 404 download
         fetch(`${API}/api/history?limit=1`).then(r => r.json()).then(d => {
-            if (!d.total_count) { setStatus('Özet için henüz tarama yok', 'error'); return; }
-            window.open(`${API}/api/report/summary`, '_blank');
-        }).catch(() => window.open(`${API}/api/report/summary`, '_blank'));
+            if (!d.total_count) {
+                setStatus('Özet için henüz tarama yok', 'error');
+                document.getElementById('r-hint').textContent = 'Özet için henüz tarama yok.';
+                return;
+            }
+            window.open(url, '_blank');
+        }).catch(() => window.open(url, '_blank'));
+    }
+
+    // ---------- Reports page ----------
+    let REPORT_LIMIT = 50, RQ = '';
+    document.querySelectorAll('#r-limit button').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#r-limit button').forEach(x => x.classList.toggle('on', x === b));
+        REPORT_LIMIT = +b.dataset.n;
+    });
+    document.getElementById('r-q').addEventListener('input', e => { RQ = e.target.value.trim().toLocaleLowerCase('tr-TR'); renderReportScans(); });
+    function renderReportScans() {
+        const box = document.getElementById('r-scans');
+        const rows = HIST.filter(c => !RQ || (c.target || '').toLocaleLowerCase('tr-TR').includes(RQ)).slice(0, 12);
+        if (!rows.length) { box.innerHTML = `<div class="empty-state">${HIST.length ? 'Eşleşen tarama yok' : 'Henüz tarama yok'}</div>`; return; }
+        box.innerHTML = rows.map(c => {
+            const [pc, pl] = STATUS_PILL[histStatus(c)];
+            return `<div class="rrow2"><div><b title="${esc(c.target || '')}">${esc(c.target || '—')}</b><small>${esc(histTool(c))} · ${relTime(c.timestamp)}</small></div>
+                <span class="mono faint">${fmtSecs(c.duration)}</span><span class="pill ${pc}">${pl}</span>
+                <button class="gbtn" onclick="downloadReport('${esc(c.id)}')"><svg class="i"><use href="#i-dl"/></svg>PDF</button></div>`;
+        }).join('');
+    }
+    const WF_PILL = { running: ['run', 'sürüyor'], completed: ['ok', 'tamam'], done: ['ok', 'tamam'], failed: ['err', 'başarısız'], cancelled: ['warn', 'iptal'] };
+    function loadReportWorkflows() {
+        fetch(`${API}/api/workflows?limit=20`).then(r => r.json()).then(d => {
+            const list = d.workflows || [];
+            const box = document.getElementById('r-wf');
+            document.getElementById('r-wf-sub').textContent = list.length ? `${list.length} akış` : '';
+            if (!list.length) { box.innerHTML = '<div class="empty-state">Henüz recon akışı yok</div>'; return; }
+            box.innerHTML = list.map(w => {
+                const s = w.summary || {};
+                const [pc, pl] = WF_PILL[w.status] || ['', esc(w.status)];
+                const bars = ['high', 'medium', 'low', 'info'].filter(k => s[k]).map(k => `<i style="flex:${s[k]};background:var(${SEV_COLOR[k]})"></i>`).join('');
+                return `<div class="rrow2"><div><b title="${esc(w.target)}">${esc(w.target)}</b>
+                        <small>${s.steps_done || 0}/${s.steps_total || 0} adım · ${s.open_ports || 0} port · ${s.web_targets || 0} web · ${relTime(w.created_at)}</small></div>
+                    <div><div class="sevbar">${bars}</div><div class="nums">${s.high || 0} · ${s.medium || 0} · ${s.low || 0} · ${s.info || 0}</div></div>
+                    <span class="pill ${pc}">${pl}</span>
+                    <button class="gbtn" onclick="window.open('${API}/api/workflows/${esc(w.id)}/report','_blank')"${w.status === 'running' ? ' disabled' : ''}><svg class="i"><use href="#i-dl"/></svg>PDF</button></div>`;
+            }).join('');
+        }).catch(() => { document.getElementById('r-wf').innerHTML = '<div class="empty-state">Akışlar yüklenemedi</div>'; });
+    }
+
+    // ---------- Tools page: server + security panels ----------
+    let ALL_TOOLS = null;
+    function renderToolsTable() {
+        if (!ALL_TOOLS) return;
+        const use = {};
+        HIST.forEach(c => { const t = histTool(c); use[t] = (use[t] || 0) + 1; });
+        const max = Math.max(1, ...Object.values(use));
+        const meta = Object.fromEntries(TOOL_CARDS.map(([t, d, cat]) => [t, [d, cat]]));
+        const avail = Object.values(ALL_TOOLS).filter(i => i.available).length;
+        document.getElementById('tools-sub').textContent = `${avail} / ${Object.keys(ALL_TOOLS).length} kurulu`;
+        document.getElementById('tools-grid').innerHTML = Object.entries(ALL_TOOLS).map(([cmd, info]) => {
+            const [desc, cat] = meta[cmd] || [info.description, info.category];
+            const n = use[cmd] || 0;
+            const to = TOOL_TIMEOUTS[cmd] || TOOL_TIMEOUTS['default'];
+            const env = 'TIMEOUT_' + cmd.toUpperCase();
+            return `<tr>
+                <td><div class="bin"><span class="ic">${esc(cmd.slice(0, 2).toUpperCase())}</span><div><b${info.available ? '' : ' class="dim"'}>${esc(cmd)}</b><small>${esc(desc)}</small></div></div></td>
+                <td><span class="tag">${esc(cat)}</span></td>
+                <td class="mono">${to ? to + ' sn' : '—'} <span class="faint" style="font-size:11px">${esc(env)}</span></td>
+                <td><div class="usage"><span class="track"><i style="width:${Math.round(n / max * 100)}%"></i></span><span class="mono dim">${n}</span></div></td>
+                <td class="r">${info.available ? '<span class="pill ok">hazır</span>' : '<span class="pill">bulunamadı</span>'}</td></tr>`;
+        }).join('');
+    }
+    function loadServerInfo() {
+        fetch(`${API}/health`).then(r => r.json()).then(h => {
+            const ok = h.status === 'healthy';
+            const pill = document.getElementById('srv-pill');
+            pill.className = 'pill ' + (ok ? 'ok' : 'err'); pill.textContent = ok ? 'sağlıklı' : 'sorunlu';
+            document.getElementById('srv-kv').innerHTML = `
+                <dt>Adres</dt><dd>${esc(location.origin)}</dd>
+                <dt>Araçlar</dt><dd>${h.available_tools_count} / ${h.total_tools_count} kurulu</dd>
+                <dt>Socket.IO</dt><dd>${socket && socket.connected ? 'bağlı' : 'bağlı değil'} · threading</dd>
+                <dt>Depolama</dt><dd>SQLite</dd>`;
+            document.getElementById('mcp-kv').innerHTML = `
+                <dt>Köprü</dt><dd>mcp_server.py → HTTP</dd>
+                <dt>Sunucu adresi</dt><dd>--server ${esc(location.origin)}</dd>
+                <dt>execute_command</dt><dd${h.command_endpoint_enabled ? ' style="color:var(--med)"' : ' class="faint"'}>${h.command_endpoint_enabled ? 'açık' : 'kapalı'}</dd>`;
+            const chk = (good, label, note) => `<div class="check"><svg class="i" style="color:var(${good ? '--ok' : '--med'})"><use href="#i-${good ? 'check' : 'info'}"/></svg>${label}<span class="sp"></span><span class="mono faint">${note}</span></div>`;
+            const local = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+            document.getElementById('sec-checks').innerHTML =
+                chk(!h.command_endpoint_enabled, '/api/command', h.command_endpoint_enabled ? 'açık · KALI_ENABLE_COMMAND' : 'kapalı · 403') +
+                chk(local, 'Erişim', local ? 'yalnız localhost' : 'ağ üzerinden · lab ağı') +
+                chk(false, 'API kimlik doğrulama', 'yok · yalnız lab');
+        }).catch(() => {
+            const pill = document.getElementById('srv-pill');
+            pill.className = 'pill err'; pill.textContent = 'ulaşılamıyor';
+        });
     }
 
     // ---------- Health + tools ----------
+    let healthKey = '';
     function loadHealth() {
         fetch(`${API}/api/tools/available`).then(r => r.json()).then(data => {
             const h = document.getElementById('health');
-            const avail = data.available_tools || 0, total = data.total_tools || 10;
+            const all = data.all_tools || {};
+            const total = Object.keys(all).length, avail = Object.values(all).filter(i => i.available).length;
             if (data.timeouts) { TOOL_TIMEOUTS = data.timeouts; updateTimeoutHelp(); }
+            if (data.flow_tools) {
+                FLOW_TOOLS = data.flow_tools; FLOW_MAX = data.flow_max_steps || FLOW_MAX;
+                if (data.default_wordlist) WL_DEFAULT.web = data.default_wordlist;
+                FLOW = FLOW.filter(s => FLOW_TOOLS[s.tool]);
+            }
+            TOOL_AVAIL = Object.fromEntries(Object.entries(all).map(([t, i]) => [t, !!i.available]));
+            // Health is polled; redraw the cards/flow only when something changed,
+            // so a step being edited keeps its focus
+            const key = JSON.stringify([TOOL_AVAIL, Object.keys(FLOW_TOOLS)]);
+            if (key !== healthKey) { healthKey = key; renderToolPick(); renderFlow(); }
             h.className = 'health up'; document.getElementById('health-text').textContent = `Çevrimiçi • ${avail}/${total} araç`;
             document.getElementById('s-tools').innerHTML = avail + '<small> / ' + total + '</small>';
-            const all = data.all_tools || {};
-            const grid = document.getElementById('tools-grid');
-            grid.innerHTML = Object.entries(all).map(([cmd, info]) => {
-                const on = info.available ? 'on' : 'off';
-                return `<div class="tool-pill ${on}"><span class="st"></span><div><div class="nm">${esc(info.name)}</div><div class="ds">${info.available?'kullanılabilir':'bulunamadı'}</div></div></div>`;
-            }).join('');
-            document.getElementById('tools-updated').textContent = 'Güncellendi: ' + new Date().toLocaleTimeString('tr-TR');
+            ALL_TOOLS = all;
+            renderToolsTable();
+            document.getElementById('tools-updated').textContent = 'son kontrol ' + new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+            document.getElementById('ov-tools-sub').textContent = `${avail} / ${total} hazır`;
+            document.getElementById('ov-tools').innerHTML = Object.entries(all).map(([cmd, info]) =>
+                `<div class="tool-c ${info.available ? '' : 'off'}" title="${esc(info.available ? 'kullanılabilir' : 'bulunamadı')}">${esc(cmd)}<span class="s"></span></div>`).join('');
         }).catch(() => {
             const h = document.getElementById('health'); h.className = 'health down';
             document.getElementById('health-text').textContent = 'Sunucuya ulaşılamıyor';
@@ -1472,23 +2492,26 @@
 
     // ---------- Templates ----------
     const TOOL_LABEL = { nmap:'Nmap', gobuster:'Gobuster', dirb:'Dirb', nikto:'Nikto', sqlmap:'SQLmap',
-        enum4linux:'Enum4linux', metasploit:'Metasploit', hydra:'Hydra', john:'John', wpscan:'WPScan' };
+        enum4linux:'Enum4linux', hydra:'Hydra', john:'John', wpscan:'WPScan', nuclei:'Nuclei', ffuf:'ffuf',
+        feroxbuster:'Feroxbuster', smbmap:'SMBMap', subfinder:'Subfinder', rustscan:'RustScan' };
 
     // Chained recon is not a stored template: this card is always first and
     // can't be edited or deleted. It switches the form into recon mode.
-    const RECON_CARD = `<div class="tpl flow">
-        <div class="thead"><span class="tname">Zincirleme Recon</span><span class="ttool flow">akış</span></div>
-        <div class="tdesc">Önce nmap çalışır, bulunan her web portuna gobuster ve nikto otomatik uygulanır</div>
-        <div class="tparams">nmap -sV → gobuster · nikto</div>
-        <span class="tbadge">çok adımlı</span>
-        <div class="tactions">
-            <button class="tbtn" onclick="applyRecon()">Yükle</button>
-            <button class="tbtn run" onclick="applyRecon(true)">Çalıştır</button>
+    const RECON_CARD = `<div class="tcard feature">
+        <div>
+            <div class="t-h"><b>Zincirleme recon</b><span class="tag acc">akış</span><svg class="i"><use href="#i-lock"/></svg></div>
+            <p>Araçları istediğin sırayla zincirle. Varsayılan akış port keşfi yapar, bulunan her http/https portunda dizin keşfi ve web zafiyet taraması başlatır.</p>
+            <div class="flowline"><span>nmap</span><i></i><span>gobuster</span><i></i><span>nikto</span></div>
+        </div>
+        <div class="acts">
+            <button class="gbtn primary" onclick="applyRecon(true)"><svg class="i" style="fill:currentColor;stroke:none"><use href="#i-play"/></svg>Çalıştır</button>
+            <button class="gbtn" onclick="applyRecon()">Yükle</button>
         </div>
     </div>`;
     function applyRecon(run) {
         document.getElementById('tool').value = 'recon';
         onToolChange();
+        goView('scan');
         if (!run) { setStatus('Zincirleme Recon yüklendi — hedef girin, adım parametrelerini düzenleyin', 'info'); document.getElementById('target').focus(); return; }
         if (!document.getElementById('target').value.trim()) {
             setStatus('Recon için önce bir hedef girin', 'error');
@@ -1498,36 +2521,68 @@
         runScan();
     }
 
+    // Templates are kept by id; the cards only carry data-id / data-act
+    let TPLS = [];
+    const T = { kind: '', q: '' };
     function loadTemplates() {
-        const box = document.getElementById('templates');
         fetch(`${API}/api/templates`).then(r => r.json()).then(data => {
-            const list = data.templates || [];
-            box.innerHTML = RECON_CARD + list.map(t => {
-                const del = t.builtin ? '' : `<button class="tdel" title="Sil" onclick="deleteTemplate('${t.id}', event)">✕</button>`;
-                const badge = t.builtin ? '<span class="tbadge">hazır</span>' : '<span class="tbadge">kişisel</span>';
-                const paramLine = [t.params, t.wordlist].filter(Boolean).join('  ') || '(parametresiz)';
-                return `<div class="tpl">
-                    ${del}
-                    <div class="thead"><span class="tname">${esc(t.name)}</span><span class="ttool">${esc(t.tool)}</span></div>
-                    <div class="tdesc">${esc(t.description || '')}</div>
-                    <div class="tparams" title="${esc(paramLine)}">${esc(paramLine)}</div>
-                    ${badge}
-                    <div class="tactions">
-                        <button class="tbtn" onclick='applyTemplate(${JSON.stringify(t)})'>Yükle</button>
-                        <button class="tbtn run" onclick='runTemplate(${JSON.stringify(t)})'>Çalıştır</button>
-                    </div>
-                </div>`;
-            }).join('');
-        }).catch(e => { console.log('templates err', e); box.innerHTML = RECON_CARD; });
+            TPLS = data.templates || [];
+            renderTemplates();
+        }).catch(e => { console.log('templates err', e); TPLS = []; renderTemplates(); });
+    }
+    function renderTemplates() {
+        const nb = TPLS.filter(t => t.builtin).length;
+        document.getElementById('tc-all').textContent = TPLS.length + 1;
+        document.getElementById('tc-builtin').textContent = nb + 1;
+        document.getElementById('tc-mine').textContent = TPLS.length - nb;
+        const q = T.q.toLocaleLowerCase('tr-TR');
+        const list = TPLS.filter(t => (!T.kind || (T.kind === 'builtin') === !!t.builtin) &&
+            (!q || `${t.name} ${t.tool} ${t.description || ''} ${t.params || ''}`.toLocaleLowerCase('tr-TR').includes(q)));
+        const showRecon = T.kind !== 'mine' && (!q || 'zincirleme recon nmap gobuster nikto akış'.includes(q));
+        const cards = list.map(t => {
+            const cmd = [t.tool, t.params, t.wordlist].filter(Boolean).join(' ');
+            const own = t.builtin ? '<span class="sp"></span><svg class="i"><use href="#i-lock"/></svg>'
+                : `<span class="sp"></span><button class="lnk ic" title="Düzenle" data-act="edit" data-id="${esc(t.id)}"><svg class="i"><use href="#i-edit"/></svg></button>
+                   <button class="lnk ic del" title="Sil" data-act="del" data-id="${esc(t.id)}"><svg class="i"><use href="#i-trash"/></svg></button>`;
+            return `<div class="tcard">
+                <div class="t-h"><b title="${esc(t.name)}">${esc(t.name)}</b>${own}</div>
+                <p>${esc(t.description || '')}</p>
+                <code title="${esc(cmd)}">${esc(cmd)}</code>
+                <div class="t-f"><span class="tag">${esc(t.tool)}</span>${t.builtin ? '' : '<span class="tag acc">benim</span>'}${t.target ? `<span class="tag" title="kayıtlı hedef">${esc(t.target)}</span>` : ''}
+                    <span class="sp"></span><button class="lnk" data-act="load" data-id="${esc(t.id)}">Yükle</button><button class="lnk strong" data-act="run" data-id="${esc(t.id)}">Çalıştır</button></div>
+            </div>`;
+        }).join('');
+        const add = T.kind !== 'builtin' && !q ? `<button class="tcard new" onclick="newTemplate()"><svg class="i"><use href="#i-plus"/></svg><span>Mevcut formdan şablon oluştur</span></button>` : '';
+        const html = (showRecon ? RECON_CARD : '') + cards + add;
+        document.getElementById('templates').innerHTML = html || '<div class="empty-state">Eşleşen şablon yok</div>';
+    }
+    document.getElementById('templates').addEventListener('click', e => {
+        const b = e.target.closest('[data-act]'); if (!b) return;
+        const t = TPLS.find(x => x.id === b.dataset.id); if (!t) return;
+        ({ load: () => applyTemplate(t), run: () => runTemplate(t), edit: () => openEditTemplate(t), del: () => deleteTemplate(t.id) })[b.dataset.act]();
+    });
+    document.querySelectorAll('#t-kind button').forEach(b => b.onclick = () => {
+        document.querySelectorAll('#t-kind button').forEach(x => x.classList.toggle('on', x === b));
+        T.kind = b.dataset.k; renderTemplates();
+    });
+    document.getElementById('t-q').addEventListener('input', e => { T.q = e.target.value.trim(); renderTemplates(); });
+    // "New template" saves the current scan form, so open that page first
+    function newTemplate() {
+        if (document.getElementById('tool').value === 'recon') setTool(lastSingleTool);
+        goView('scan');
+        setStatus('Formu doldurun, sonra "Şablon Olarak Kaydet"e basın', 'info');
+        document.getElementById('target').focus();
     }
 
     function applyTemplate(t, silent) {
         document.getElementById('tool').value = t.tool;
         onToolChange();
+        goView('scan');
         if (t.target) document.getElementById('target').value = t.target;
         document.getElementById('params').value = t.params || '';
         if (t.wordlist) document.getElementById('wordlist').value = t.wordlist;
         if (!silent) setStatus('Şablon yüklendi: ' + t.name + (t.target ? '' : ' — hedef girin'), 'info');
+        updatePreview();
         document.getElementById('target').focus();
     }
 
@@ -1555,6 +2610,9 @@
         if (tool === 'recon') { setStatus('Zincirleme Recon zaten şablonlarda; kayıt tek araçlı taramalar için', 'info'); return; }
         const params = document.getElementById('params').value.trim();
         const wordlist = document.getElementById('wordlist').value.trim();
+        EDIT_TPL = null;
+        document.getElementById('tpl-modal-title').textContent = 'Şablon Olarak Kaydet';
+        document.getElementById('tpl-edit-fields').style.display = 'none';
         document.getElementById('tpl-name').value = '';
         document.getElementById('tpl-desc').value = '';
         document.getElementById('tpl-preview').textContent =
@@ -1563,10 +2621,43 @@
         setTimeout(() => document.getElementById('tpl-name').focus(), 50);
     }
     function closeSaveTemplate() { document.getElementById('tpl-modal').classList.remove('show'); }
+    // The same modal edits a personal template (PUT); built-in ones are locked
+    let EDIT_TPL = null;
+    function openEditTemplate(t) {
+        EDIT_TPL = t;
+        document.getElementById('tpl-modal-title').textContent = 'Şablonu Düzenle';
+        document.getElementById('tpl-edit-fields').style.display = 'block';
+        document.getElementById('tpl-name').value = t.name;
+        document.getElementById('tpl-desc').value = t.description || '';
+        document.getElementById('tpl-e-tool').textContent = '— ' + t.tool;
+        document.getElementById('tpl-e-params').value = t.params || '';
+        document.getElementById('tpl-e-target').value = t.target || '';
+        document.getElementById('tpl-e-wordlist').value = t.wordlist || '';
+        document.getElementById('tpl-preview').textContent = '';
+        document.getElementById('tpl-modal').classList.add('show');
+        setTimeout(() => document.getElementById('tpl-name').focus(), 50);
+    }
 
     function saveTemplate() {
         const name = document.getElementById('tpl-name').value.trim();
         if (!name) { document.getElementById('tpl-name').focus(); return; }
+        if (EDIT_TPL) {
+            const id = EDIT_TPL.id;
+            const body = {
+                name, description: document.getElementById('tpl-desc').value.trim(),
+                params: document.getElementById('tpl-e-params').value.trim(),
+                target: document.getElementById('tpl-e-target').value.trim(),
+                wordlist: document.getElementById('tpl-e-wordlist').value.trim(),
+            };
+            fetch(`${API}/api/templates/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) })
+                .then(r => r.json())
+                .then(d => {
+                    if (d.error) { alert(d.error); return; }
+                    EDIT_TPL = null; closeSaveTemplate(); loadTemplates();
+                })
+                .catch(e => { alert('Kaydetme hatası: ' + e.message); });
+            return;
+        }
         const body = {
             name: name,
             description: document.getElementById('tpl-desc').value.trim(),
@@ -1584,7 +2675,78 @@
             .catch(e => { alert('Kaydetme hatası: ' + e.message); });
     }
 
+    // ---------- Quick start (overview) ----------
+    // Copies target / tool / params into the scan form and runs it, so both
+    // ways of starting a scan share runScan() and runRecon().
+    // Chips toggle their flag in the params field and show which ones are in it
+    function hasFlag(text, flag) { return (' ' + text.trim() + ' ').includes(' ' + flag + ' '); }
+    function toggleFlag(text, flag) {
+        const t = text.trim();
+        return hasFlag(t, flag) ? (' ' + t + ' ').replace(' ' + flag + ' ', ' ').trim() : (t + ' ' + flag).trim();
+    }
+    function chipsHTML(tool, current) {
+        return (CHIPS[tool] || []).map(c =>
+            `<span class="chip${hasFlag(current, c[0]) ? ' on' : ''}" data-p="${esc(c[0])}"><b>${esc(c[0])}</b> ${esc(c[1])}</span>`).join('');
+    }
+    function renderQuickChips() {
+        const tool = document.getElementById('q-tool').value;
+        const input = document.getElementById('q-params');
+        const recon = tool === 'recon';
+        document.getElementById('q-chips').innerHTML = recon ? '' : chipsHTML(tool, input.value);
+        input.disabled = recon;
+        input.placeholder = recon ? 'adımlar: Yeni tarama' : 'opsiyonel';
+        const wl = !!WL_KIND[tool];
+        document.getElementById('q-wl-cell').hidden = !wl;
+        const wlIn = document.getElementById('q-wordlist');
+        wlIn.placeholder = wl ? WL_DEFAULT[WL_KIND[tool]].split('/').pop() : '';
+        document.getElementById('q-wl-chips').innerHTML = wl ? wlChipsHTML(tool, 'q-wordlist', wlIn.value.trim()) : '';
+        document.getElementById('q-help').textContent = recon ? '' : (PARAM_HELP[tool] || '');
+        updateQuickPreview();
+    }
+    function updateQuickPreview() {
+        const v = id => document.getElementById(id).value.trim();
+        renderCmd(document.getElementById('q-cmd'), cmdLines(v('q-tool'), v('q-target'), v('q-params'), v('q-wordlist')));
+        if (v('q-tool') === 'recon')
+            document.getElementById('q-help').textContent = 'Akış: ' + flowLabel() + ' · adımları Yeni tarama sayfasında düzenleyin';
+    }
+    document.getElementById('q-tool').addEventListener('change', renderQuickChips);
+    document.getElementById('q-form').addEventListener('input', e => {
+        if (e.target.id === 'q-params') document.getElementById('q-chips').innerHTML = chipsHTML(v_('q-tool'), e.target.value);
+        if (e.target.id === 'q-wordlist') renderQuickChips();
+        updateQuickPreview();
+    });
+    const v_ = id => document.getElementById(id).value;
+    document.getElementById('q-chips').addEventListener('click', e => {
+        const c = e.target.closest('.chip');
+        if (!c) return;
+        const el = document.getElementById('q-params');
+        el.value = toggleFlag(el.value, c.dataset.p);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.focus();
+    });
+    document.getElementById('q-copy').onclick = e => copyText(document.getElementById('q-cmd').textContent, e.currentTarget);
+    document.getElementById('q-form').addEventListener('submit', e => {
+        e.preventDefault();
+        if (scanning) return;
+        const tool = document.getElementById('q-tool').value;
+        document.getElementById('tool').value = tool;
+        FFUF_MODE = 'dir';              // the quick launch has no mode switch
+        onToolChange();
+        document.getElementById('target').value = document.getElementById('q-target').value.trim();
+        if (tool !== 'recon') {
+            document.getElementById('params').value = document.getElementById('q-params').value.trim();
+            document.getElementById('wordlist').value = WL_KIND[tool] ? document.getElementById('q-wordlist').value.trim() : '';
+        }
+        updatePreview();
+        runScan();
+    });
+
     // ---------- Init ----------
+    route();
+    greet();
+    renderToolPick();
+    renderFlow();
+    renderQuickChips();
     onToolChange();
     loadHistory();
     loadHealth();

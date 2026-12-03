@@ -3,10 +3,6 @@
 # mcp_server.py is included too, so an MCP client can start it with `docker exec -i`.
 FROM kalilinux/kali-rolling
 
-# Metasploit adds ~1.5 GB, so it is optional:
-#   docker compose build --build-arg INSTALL_METASPLOIT=true
-ARG INSTALL_METASPLOIT=false
-
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -16,11 +12,15 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         python3 python3-venv ca-certificates curl fonts-dejavu-core \
         nmap gobuster dirb nikto sqlmap enum4linux wpscan hydra john wordlists \
-    && if [ "$INSTALL_METASPLOIT" = "true" ]; then \
-        apt-get install -y --no-install-recommends metasploit-framework; fi \
+        nuclei ffuf feroxbuster smbmap subfinder rustscan \
+        seclists \
     && if [ -f /usr/share/wordlists/rockyou.txt.gz ]; then \
         gunzip /usr/share/wordlists/rockyou.txt.gz; fi \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Nuclei templates baked into the image (nuclei also fetches them on first run).
+# Tolerant: a failed download (offline build) must not break the image.
+RUN nuclei -update-templates -silent || true
 
 WORKDIR /app
 
