@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """
-recon.py — Pure helpers for the chained recon workflow
-(nmap → gobuster / nikto on every discovered web port).
+recon.py — Pure helpers for the chained recon workflow.
+
+A workflow is an ordered list of steps the user picks (see FLOW_TOOLS). Host
+tools (nmap, rustscan, enum4linux, smbmap, subfinder) run once on the target;
+web tools (gobuster, dirb, ffuf, feroxbuster, nikto, nuclei, wpscan, sqlmap) run
+on every web port the last port-discovery step (nmap / rustscan) found.
 
 Nothing here runs a process or touches the database, so it can be unit-tested
 without Kali. The runner that actually executes the steps lives in
 kali_server.py (ReconRunner).
 """
 
+import ipaddress
 import re
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -116,6 +121,14 @@ def normalize_options(data: Dict[str, Any], default_timeout: Optional[int] = Non
     if err:
         return {}, err
 
+    if data.get("steps") is not None:
+        steps, err = normalize_steps(data.get("steps"))
+    else:
+        steps, err = legacy_steps(opts), None
+    if err:
+        return {}, err
+    opts["steps"] = steps
+
     try:
         mwt = int(data.get("max_web_targets", DEFAULT_MAX_WEB_TARGETS))
     except (TypeError, ValueError):
@@ -223,6 +236,178 @@ def plan_web_steps(web_targets: List[Dict[str, Any]], opts: Dict[str, Any]) -> L
     return steps
 
 
+# ---------------------------------------------------------------------------
+# Flow steps: which tools a workflow can chain, and how each one is built.
+# To add a tool: add an entry to FLOW_TOOLS and a builder to _BUILDERS
+# (and a parser in findings.py if its output should become findings).
+#   scope "host": runs once on the target host
+#   scope "web":  runs once per web URL found by the last port-discovery step
+#                 (nmap or rustscan); with none before it, on http://<host>
+#   discovers:    its open ports decide the web targets of the next web steps
+#   needs_domain: skipped when the target is an IP address
+# A rustscan step also hands its open ports to the next nmap step (-p ...).
+# ---------------------------------------------------------------------------
+MAX_FLOW_STEPS = 10
+
+FLOW_TOOLS: Dict[str, Dict[str, Any]] = {
+    "rustscan":   {"scope": "host", "args": "--ulimit 5000", "wordlist": False, "discovers": True,
+                   "label": "Hızlı port taraması (portları nmap'e aktarır)"},
+    "nmap":       {"scope": "host", "args": "-sV -T4 -Pn", "wordlist": False, "discovers": True,
+                   "label": "Port ve servis keşfi"},
+    "enum4linux": {"scope": "host", "args": "-a", "wordlist": False,
+                   "label": "SMB / Samba numaralandırma"},
+    "smbmap":     {"scope": "host", "args": "", "wordlist": False,
+                   "label": "SMB paylaşımları ve izinleri"},
+    "subfinder":  {"scope": "host", "args": "", "wordlist": False, "needs_domain": True,
+                   "label": "Alt alan adı keşfi (domain hedef)"},
+    "gobuster":   {"scope": "web", "args": DEFAULT_GOBUSTER_ARGS, "wordlist": True,
+                   "label": "Dizin ve dosya keşfi"},
+    "dirb":       {"scope": "web", "args": "", "wordlist": True,
+                   "label": "Klasik web dizin tarayıcı"},
+    "ffuf":       {"scope": "web", "args": "", "wordlist": True,
+                   "label": "Hızlı web fuzzer"},
+    "feroxbuster": {"scope": "web", "args": "-d 2", "wordlist": True,
+                    "label": "Rekürsif içerik keşfi"},
+    "nikto":      {"scope": "web", "args": DEFAULT_NIKTO_ARGS, "wordlist": False,
+                   "label": "Web sunucu zafiyetleri"},
+    "nuclei":     {"scope": "web", "args": "", "wordlist": False,
+                   "label": "Şablon tabanlı zafiyet taraması"},
+    "wpscan":     {"scope": "web", "args": "", "wordlist": False,
+                   "label": "WordPress denetimi"},
+    "sqlmap":     {"scope": "web", "args": "--crawl=2", "wordlist": False,
+                   "label": "SQL injection (sayfaları tarayarak)"},
+}
+
+
+def _b_nmap(step, host, web, opts):
+    ports = f"-p {opts['ports']}" if opts.get("ports") else ""
+    return _join("nmap", step["args"], ports, host)
+
+
+def _b_enum4linux(step, host, web, opts):
+    return _join("enum4linux", step["args"] or "-a", host)
+
+
+def _b_gobuster(step, host, web, opts):
+    return build_gobuster_command(web, {"wordlist": step["wordlist"], "gobuster_args": step["args"]})
+
+
+def _b_dirb(step, host, web, opts):
+    return _join("dirb", web["url"], step["wordlist"], step["args"])
+
+
+def _b_nikto(step, host, web, opts):
+    return _join("nikto", f"-h {web['url']}", step["args"])
+
+
+def _b_wpscan(step, host, web, opts):
+    tls = "--disable-tls-checks" if web["scheme"] == "https" else ""
+    return _join("wpscan", f"--url {web['url']}", tls, step["args"])
+
+
+def _b_sqlmap(step, host, web, opts):
+    return _join("sqlmap", f"-u {web['url']}", "--batch", step["args"])
+
+
+def _b_rustscan(step, host, web, opts):
+    return _join("rustscan", f"-a {host}", "-g", step["args"])
+
+
+def _b_smbmap(step, host, web, opts):
+    return _join("smbmap", f"-H {host}", step["args"])
+
+
+def _b_subfinder(step, host, web, opts):
+    return _join("subfinder", f"-d {host}", "-silent", step["args"])
+
+
+def _b_ffuf(step, host, web, opts):
+    return _join("ffuf", f"-u {web['url'].rstrip('/')}/FUZZ", f"-w {step['wordlist']}",
+                 "-json -noninteractive", step["args"])
+
+
+def _b_feroxbuster(step, host, web, opts):
+    insecure = "-k" if web["scheme"] == "https" else ""
+    return _join("feroxbuster", f"-u {web['url']}", f"-w {step['wordlist']}", "--no-state -q",
+                 insecure, step["args"])
+
+
+def _b_nuclei(step, host, web, opts):
+    return _join("nuclei", f"-u {web['url']}", "-jsonl -silent -nc", step["args"])
+
+
+_BUILDERS = {"nmap": _b_nmap, "enum4linux": _b_enum4linux, "gobuster": _b_gobuster,
+             "dirb": _b_dirb, "nikto": _b_nikto, "wpscan": _b_wpscan, "sqlmap": _b_sqlmap,
+             "rustscan": _b_rustscan, "smbmap": _b_smbmap, "subfinder": _b_subfinder,
+             "ffuf": _b_ffuf, "feroxbuster": _b_feroxbuster, "nuclei": _b_nuclei}
+
+
+def is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return True
+    except ValueError:
+        return False
+
+
+def normalize_steps(raw: Any) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """Validate the user's ordered step list. Missing args/wordlist → tool default."""
+    if not isinstance(raw, list) or not raw:
+        return [], "'steps' en az bir adım içeren bir liste olmalı"
+    if len(raw) > MAX_FLOW_STEPS:
+        return [], f"Bir akışta en fazla {MAX_FLOW_STEPS} adım olabilir"
+    out = []
+    for i, item in enumerate(raw, start=1):
+        if isinstance(item, str):
+            item = {"tool": item}
+        if not isinstance(item, dict):
+            return [], f"Adım {i} geçersiz"
+        tool = str(item.get("tool") or "").strip().lower()
+        spec = FLOW_TOOLS.get(tool)
+        if spec is None:
+            return [], (f"Adım {i}: '{tool}' akışta kullanılamaz "
+                        f"(desteklenen: {', '.join(FLOW_TOOLS)})")
+        args = item.get("args")
+        args = spec["args"] if args is None else str(args).strip()
+        err = validate_args(args, f"adım {i} ({tool}) parametreleri")
+        if err:
+            return [], err
+        step = {"tool": tool, "args": args}
+        if spec["wordlist"]:
+            wl = str(item.get("wordlist") or "").strip() or DEFAULT_WORDLIST
+            err = validate_path(wl, f"adım {i} ({tool}) wordlist")
+            if err:
+                return [], err
+            step["wordlist"] = wl
+        out.append(step)
+    return out, None
+
+
+def legacy_steps(opts: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The old fixed chain (nmap → gobuster / nikto) from the old request fields."""
+    steps = [{"tool": "nmap", "args": _join(opts["nmap_scan_type"], opts.get("nmap_args", ""))}]
+    if opts.get("run_gobuster"):
+        steps.append({"tool": "gobuster", "args": opts.get("gobuster_args", ""),
+                      "wordlist": opts["wordlist"]})
+    if opts.get("run_nikto"):
+        steps.append({"tool": "nikto", "args": opts.get("nikto_args", "")})
+    return steps
+
+
+def default_web_target(host: str) -> Dict[str, Any]:
+    """Used by web steps when the flow has no nmap step before them."""
+    return {"port": "80", "scheme": "http", "service": "http", "url": f"http://{_url_host(host)}"}
+
+
+def build_step_command(step: Dict[str, Any], host: str, web: Optional[Dict[str, Any]],
+                       opts: Dict[str, Any]) -> str:
+    return _BUILDERS[step["tool"]](step, host, web, opts)
+
+
+def flow_label(steps: List[Dict[str, Any]]) -> str:
+    return " → ".join(s["tool"] for s in steps or [])
+
+
 def new_step(index: int, tool: str, target: str, command: str) -> Dict[str, Any]:
     return {"index": index, "tool": tool, "target": target, "command": command,
             "status": "pending", "scan_id": None, "history_id": None,
@@ -253,7 +438,7 @@ def summarize(steps: List[Dict[str, Any]], web_targets: List[Dict[str, Any]]) ->
         elif st["status"] == "failed":
             s["steps_failed"] += 1
         sm = st.get("summary") or {}
-        if st["tool"] == "nmap":
+        if st["tool"] in ("nmap", "rustscan") and st.get("summary"):
             s["open_ports"] = sm.get("open_ports", 0)
         for k in ("high", "medium", "low", "info", "total"):
             s[k] += sm.get(k, 0)

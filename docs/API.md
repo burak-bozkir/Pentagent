@@ -39,9 +39,13 @@ A successful **scan** response has this shape:
 
 Default timeouts per tool (override with env `TIMEOUT_<TOOL>`, e.g. `TIMEOUT_GOBUSTER=3600`):
 
-| nmap | gobuster | dirb | nikto | sqlmap | wpscan | enum4linux | hydra | john | metasploit |
-|------|----------|------|-------|--------|--------|------------|-------|------|------------|
-| 900 | 1800 | 1800 | 1800 | 1800 | 1200 | 600 | 3600 | 3600 | 900 |
+| Tool | Default (s) |
+|------|-------------|
+| nmap | 900 |
+| gobuster, dirb, nikto, sqlmap, nuclei, ffuf, feroxbuster | 1800 |
+| wpscan | 1200 |
+| enum4linux, smbmap, subfinder, rustscan | 600 |
+| hydra, john | 3600 |
 
 When a scan hits its timeout the process group is killed, the output collected so far is saved
 to history and the status is `timeout` (`success: true`, `partial_results: true`).
@@ -105,6 +109,77 @@ POST /api/tools/wpscan
 { "url": "http://wordpress-site.com", "additional_args": "--enumerate vp" }
 ```
 
+### Nuclei
+```
+POST /api/tools/nuclei
+{
+  "url": "http://10.0.0.5",       // or "target"
+  "severity": "critical,high",    // optional (-severity)
+  "tags": "cve,exposure",         // optional (-tags)
+  "additional_args": "-rl 50"     // optional
+}
+```
+Runs `nuclei -u <url> -jsonl -silent -nc ...`; every JSON line becomes a finding
+(`critical` and `high` → high, with a `KRİTİK:` prefix for critical).
+
+### ffuf
+```
+POST /api/tools/ffuf
+{
+  "url": "http://10.0.0.5/FUZZ",
+  "mode": "dir",                  // dir (default) | vhost | subdomain
+  "wordlist": "/usr/share/wordlists/dirb/common.txt",   // optional, default depends on mode
+  "domain": "",                   // vhost only: the site's domain when url is an IP
+  "additional_args": "-mc all -fc 404"
+}
+```
+Always adds `-json -noninteractive`.
+
+| Mode | What it fuzzes | Default wordlist |
+|------|----------------|------------------|
+| `dir` | `FUZZ` in the URL (path, parameter) or in `additional_args`. Without `FUZZ`, `/FUZZ` is appended. | `/usr/share/wordlists/dirb/common.txt` |
+| `vhost` | Same URL, header `Host: FUZZ.<domain>` (domain from `domain` or the URL host). Adds `-ac` unless `additional_args` has a filter (`-fs`, `-fw`, `-fl`, `-fc`, `-fr`, `-ft`, `-ac`). | `/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt` |
+| `subdomain` | `http(s)://FUZZ.<host>/...` (names must resolve in DNS). | same as vhost |
+
+`vhost` and `subdomain` need a domain name, not an IP (**400** otherwise). Example for a lab box
+without DNS: `{"url": "http://10.0.0.5", "mode": "vhost", "domain": "site.thm"}` →
+`ffuf -u http://10.0.0.5 -w .../subdomains-top1million-5000.txt -json -noninteractive -H 'Host: FUZZ.site.thm' -ac`.
+In vhost mode a finding is titled with the vhost it found (`Vhost: dev.site.thm → HTTP 200`).
+
+### Feroxbuster
+```
+POST /api/tools/feroxbuster
+{ "url": "https://10.0.0.5", "wordlist": "/usr/share/wordlists/dirb/common.txt", "additional_args": "-d 2 -x php" }
+```
+Always adds `--no-state -q`; https URLs also get `-k`.
+
+### SMBMap
+```
+POST /api/tools/smbmap
+{ "target": "10.0.0.5", "username": "", "password": "", "domain": "", "additional_args": "-r" }
+```
+Without credentials smbmap tries a null / guest session. Writable shares are rated high,
+readable non-default shares medium.
+
+### Subfinder
+```
+POST /api/tools/subfinder
+{ "domain": "example.com", "additional_args": "-all" }   // or "target"
+```
+Runs `subfinder -d <domain> -silent ...`. Subfinder is passive (it asks public sources such as
+certificate logs) and takes no wordlist; to brute-force names use ffuf in `vhost` or `subdomain`
+mode. With `-active -ip` the IP of each name is shown in the finding. Subdomains such as `dev.`,
+`admin.`, `staging.` are rated low, the rest info.
+
+### RustScan
+```
+POST /api/tools/rustscan
+{ "target": "10.0.0.5", "ports": "1-65535", "additional_args": "--ulimit 5000" }
+```
+Runs `rustscan -a <target> -g ...` (greppable output, no automatic nmap run).
+`additional_args` defaults to `--ulimit 5000` when omitted. Returns open ports; the service
+name is guessed from the port number, so follow up with nmap `-sV`.
+
 ### Hydra
 ```
 POST /api/tools/hydra
@@ -121,12 +196,6 @@ POST /api/tools/hydra
 ```
 POST /api/tools/john
 { "hash_file": "/root/hashes.txt", "wordlist": "/usr/share/wordlists/rockyou.txt", "format": "raw-md5" }
-```
-
-### Metasploit
-```
-POST /api/tools/metasploit
-{ "module": "exploit/windows/smb/ms17_010_eternalblue", "options": { "RHOSTS": "10.0.0.5" } }
 ```
 
 ### Generic command
@@ -172,8 +241,35 @@ POST /api/scans/cancel/<scan_id>
 
 ## Chained Recon Workflow
 
-Runs nmap on **one host**, then automatically runs gobuster and/or nikto on every
-web port it finds (http/https: `80`, `443`, `8080`, `8443`, `ssl/http`, `http-proxy`, ...).
+Runs an ordered list of tools on **one host**. You pick the tools and their order in `steps`:
+
+| Tool | Scope | Default args | Wordlist |
+|------|-------|--------------|----------|
+| `rustscan` | host (port discovery) | `--ulimit 5000` (always `-g`) | — |
+| `nmap` | host (port discovery) | `-sV -T4 -Pn` | — |
+| `enum4linux` | host | `-a` | — |
+| `smbmap` | host | — | — |
+| `subfinder` | host (domain only) | — (always `-silent`) | — |
+| `gobuster` | web | `-t 30` (https also gets `-k`) | yes |
+| `dirb` | web | — | yes |
+| `ffuf` | web | — (`<url>/FUZZ`, always `-json -noninteractive`) | yes |
+| `feroxbuster` | web | `-d 2` (always `--no-state -q`, https also `-k`) | yes |
+| `nikto` | web | — | — |
+| `nuclei` | web | — (always `-jsonl -silent -nc`) | — |
+| `wpscan` | web | — (https also gets `--disable-tls-checks`) | — |
+| `sqlmap` | web | `--crawl=2` (always `--batch`) | — |
+
+- **host** tools run once on the target.
+- **web** tools run once per web port found by the **last port-discovery step before them**
+  (nmap or rustscan; http/https: `80`, `443`, `8080`, `8443`, `ssl/http`, `http-proxy`, ...).
+  With no port-discovery step before them they run on `http://<target>`. If that step found no
+  web port (or failed), the web step is `skipped`.
+- A finished **rustscan** step hands its open ports to the next **nmap** step as `-p <ports>`
+  (unless the request sets `ports`), so `rustscan → nmap` gives a fast full scan plus versions.
+  rustscan alone guesses web ports from the port number (80, 443, 8080, 8443, ...).
+- **subfinder** needs a domain: when the target is an IP address the step is `skipped`.
+- The list comes from `recon.FLOW_TOOLS`; `GET /api/tools/available` returns it as `flow_tools`.
+
 Steps run one at a time in a background thread. Every step is a normal scan:
 it is saved in `<tool>_history`, streams over Socket.IO and can be cancelled.
 
@@ -183,6 +279,21 @@ POST /api/workflows/recon
 {
   "target": "10.0.0.5",          // required: single IP or hostname (no CIDR, no URL)
   "workflow_id": "<uuid>",       // optional: pick the ID to join its Socket.IO room first
+  "steps": [                     // optional, 1-10 steps, run in this order
+    {"tool": "nmap", "args": "-sV -T4 -Pn"},     // args omitted = tool default, "" = none
+    {"tool": "gobuster", "wordlist": "/usr/share/wordlists/dirb/big.txt"},
+    "nikto"                                      // a bare tool name uses its defaults
+  ],
+  "ports": "1-1000,8080",        // optional nmap port spec (added to every nmap step)
+  "max_web_targets": 5,          // optional, 1-20
+  "step_timeout": 2400           // optional, one timeout for every step (10-14400);
+                                 // omitted = each tool's default (nmap 900, gobuster/nikto 1800)
+}
+```
+Without `steps`, the older fields build the classic chain nmap → gobuster → nikto:
+```
+{
+  "target": "10.0.0.5",
   "nmap_scan_type": "-sV",       // optional
   "nmap_args": "-T4 -Pn",        // optional
   "ports": "1-1000,8080",        // optional nmap port spec
@@ -190,10 +301,7 @@ POST /api/workflows/recon
   "run_nikto": true,             // optional (default true)
   "wordlist": "/usr/share/wordlists/dirb/common.txt",
   "gobuster_args": "-t 30",      // optional (https targets also get -k)
-  "nikto_args": "",              // optional
-  "max_web_targets": 5,          // optional, 1-20
-  "step_timeout": 2400           // optional, one timeout for every step (10-14400);
-                                 // omitted = each tool's default (nmap 900, gobuster/nikto 1800)
+  "nikto_args": ""               // optional
 }
 ```
 Returns **202** right away:
@@ -236,7 +344,8 @@ GET  /api/workflows/<id>/report         # PDF report of the whole workflow
 }
 ```
 
-- Workflow `status`: `running` / `completed` / `failed` (nmap failed or server restarted) / `cancelled`
+- `options.steps` holds the requested flow; `steps` grows as the flow runs (a web tool adds one step per web port).
+- Workflow `status`: `running` / `completed` / `failed` (no step finished, or server restarted) / `cancelled`
 - Step `status`: `pending` / `running` / `done` / `failed` / `skipped` (tool not installed) / `cancelled`
 - A step that exits non-zero but produced parseable findings (common with nikto) is `done`, with a `note`.
 - Each step keeps at most 50 findings (most severe first). Use `history_id` with
@@ -249,7 +358,8 @@ GET  /api/workflows/<id>/report         # PDF report of the whole workflow
 ```
 GET /health                    # server status, per-tool availability,
                                #   command_endpoint_enabled
-GET /api/tools/available       # tools grouped by category, with availability
+GET /api/tools/available       # tools grouped by category, with availability, timeouts and
+                               # flow_tools (what a recon flow can chain: scope, default args, wordlist)
 ```
 
 ---
@@ -272,7 +382,8 @@ DELETE /api/history?tool=nmap              # clear all, or one tool
 GET /api/history/<id>/findings
 ```
 Returns structured, risk-rated findings parsed from the scan output
-(supported: nmap, nikto, gobuster, dirb, sqlmap, hydra, wpscan, enum4linux;
+(supported: nmap, rustscan, nikto, nuclei, gobuster, dirb, ffuf, feroxbuster, sqlmap, hydra,
+wpscan, enum4linux, smbmap, subfinder;
 others return `"supported": false`):
 
 ```json
@@ -370,6 +481,11 @@ curl -OJ http://127.0.0.1:5001/api/history/<scan-id>/report
 curl -X POST http://127.0.0.1:5001/api/workflows/recon \
   -H "Content-Type: application/json" \
   -d '{"target":"10.0.0.5","max_web_targets":3}'
+
+# Your own order: SMB first, then nmap, then wpscan on every web port
+curl -X POST http://127.0.0.1:5001/api/workflows/recon \
+  -H "Content-Type: application/json" \
+  -d '{"target":"10.0.0.5","steps":["enum4linux","nmap",{"tool":"wpscan","args":"--enumerate vp"}]}'
 curl http://127.0.0.1:5001/api/workflows/<workflow-id>
 curl -OJ http://127.0.0.1:5001/api/workflows/<workflow-id>/report
 ```

@@ -235,3 +235,122 @@ def test_unknown_workflow(client):
 def test_workflow_list(client):
     data = client.get("/api/workflows").get_json()
     assert data["success"] is True and isinstance(data["workflows"], list)
+
+
+NMAP_WEB_OUT = """PORT     STATE SERVICE      VERSION
+80/tcp   open  http         Apache httpd 2.4.41
+445/tcp  open  microsoft-ds Samba smbd 4.6.2
+8443/tcp open  ssl/http     nginx 1.18.0
+"""
+
+
+def _run_flow(server, monkeypatch, fake_exec, steps, stdout):
+    """Run a recon workflow synchronously with every tool 'installed'."""
+    monkeypatch.setattr(server.shutil, "which", lambda name: f"/usr/bin/{name}")
+    fake_exec.stdout = stdout
+    opts, err = server.recon.normalize_options({"target": "10.0.0.5", "steps": steps})
+    assert err is None
+    runner = server.ReconRunner(str(uuid.uuid4()), opts)
+    server.active_workflows[runner.id] = runner   # run() removes it when done
+    runner.run()
+    return runner
+
+
+def test_recon_runs_steps_in_user_order(server, client, fake_exec, monkeypatch):
+    runner = _run_flow(server, monkeypatch, fake_exec,
+                       ["enum4linux", {"tool": "nmap", "args": "-sV"}, "nikto", "wpscan"], NMAP_WEB_OUT)
+    assert [c.split()[0] for c in fake_exec.commands] == \
+        ["enum4linux", "nmap", "nikto", "nikto", "wpscan", "wpscan"]
+    assert "nikto -h https://10.0.0.5:8443" in fake_exec.commands
+    assert runner.status == "completed"
+    wf = client.get(f"/api/workflows/{runner.id}").get_json()["workflow"]
+    assert [s["tool"] for s in wf["options"]["steps"]] == ["enum4linux", "nmap", "nikto", "wpscan"]
+    assert len(wf["steps"]) == 6 and wf["summary"]["web_targets"] == 2
+
+
+def test_recon_web_step_without_nmap_uses_host(server, fake_exec, monkeypatch):
+    _run_flow(server, monkeypatch, fake_exec, ["nikto"], "")
+    assert fake_exec.commands == ["nikto -h http://10.0.0.5"]
+
+
+def test_recon_web_step_skipped_when_nmap_finds_no_web(server, fake_exec, monkeypatch):
+    runner = _run_flow(server, monkeypatch, fake_exec, ["nmap", "gobuster"], "")
+    assert [c.split()[0] for c in fake_exec.commands] == ["nmap"]
+    assert [s["status"] for s in runner.steps] == ["done", "skipped"]
+    assert runner.status == "completed"
+
+
+def test_recon_rejects_unknown_step(client, fake_exec):
+    r = client.post("/api/workflows/recon", json={"target": "10.0.0.5", "steps": ["hydra"]})
+    assert r.status_code == 400 and fake_exec.commands == []
+
+
+def test_tools_available_lists_flow_tools(server, client, monkeypatch):
+    monkeypatch.setattr(server, "get_all_tools_status", lambda force_refresh=False: {
+        "nmap": {"available": True, "name": "Nmap", "description": "d", "category": "network"}})
+    data = client.get("/api/tools/available").get_json()
+    assert {"nmap", "gobuster", "nikto"} <= set(data["flow_tools"])
+    assert data["flow_tools"]["gobuster"]["wordlist"] is True
+
+
+def test_metasploit_removed(server, client):
+    assert client.post("/api/tools/metasploit", json={"module": "x"}).status_code == 404
+    assert "metasploit" not in server.KALI_TOOLS and "metasploit" not in server.VALID_TOOLS
+
+
+# --------------------------------------------------------------------------- new tools
+DNS_WL = "/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt"
+
+
+@pytest.mark.parametrize("tool, body, expected", [
+    ("nuclei", {"url": "http://10.0.0.5/?a=1&b=2", "severity": "high,critical"},
+     "nuclei -u 'http://10.0.0.5/?a=1&b=2' -jsonl -silent -nc -severity high,critical"),
+    ("ffuf", {"url": "http://10.0.0.5/"},
+     "ffuf -u http://10.0.0.5/FUZZ -w /usr/share/wordlists/dirb/common.txt -json -noninteractive"),
+    ("ffuf", {"url": "http://10.0.0.5", "additional_args": "-H Host:FUZZ.site.thm"},
+     "ffuf -u http://10.0.0.5 -w /usr/share/wordlists/dirb/common.txt -json -noninteractive -H Host:FUZZ.site.thm"),
+    ("feroxbuster", {"url": "https://10.0.0.5", "wordlist": "/w.txt", "additional_args": "-d 2"},
+     "feroxbuster -u https://10.0.0.5 -w /w.txt --no-state -q -k -d 2"),
+    ("ffuf", {"url": "http://site.thm", "mode": "vhost"},
+     f"ffuf -u http://site.thm -w {DNS_WL} -json -noninteractive -H 'Host: FUZZ.site.thm' -ac"),
+    ("ffuf", {"url": "http://10.0.0.5", "mode": "vhost", "domain": "site.thm", "additional_args": "-fs 0"},
+     f"ffuf -u http://10.0.0.5 -w {DNS_WL} -json -noninteractive -H 'Host: FUZZ.site.thm' -fs 0"),
+    ("ffuf", {"url": "https://site.thm:8443/", "mode": "subdomain", "wordlist": "/w.txt"},
+     "ffuf -u https://FUZZ.site.thm:8443/ -w /w.txt -json -noninteractive"),
+    ("smbmap", {"target": "10.0.0.5", "username": "guest"}, "smbmap -H 10.0.0.5 -u guest"),
+    ("subfinder", {"domain": "example.com"}, "subfinder -d example.com -silent"),
+    ("rustscan", {"target": "10.0.0.5"}, "rustscan -a 10.0.0.5 -g --ulimit 5000"),
+])
+def test_new_tool_commands(client, fake_exec, tool, body, expected):
+    r = client.post(f"/api/tools/{tool}", json=body)
+    assert r.status_code == 200, r.get_json()
+    assert fake_exec.commands == [expected]
+
+
+@pytest.mark.parametrize("body", [{"url": "http://10.0.0.5", "mode": "vhost"},
+                                  {"url": "http://10.0.0.5", "mode": "subdomain", "domain": "x.thm"},
+                                  {"url": "http://site.thm", "mode": "dns"}])
+def test_ffuf_mode_rejects(client, fake_exec, body):
+    assert client.post("/api/tools/ffuf", json=body).status_code == 400
+    assert fake_exec.commands == []
+
+
+@pytest.mark.parametrize("tool", ["nuclei", "ffuf", "feroxbuster", "smbmap", "subfinder", "rustscan"])
+def test_new_tools_require_target(client, fake_exec, tool):
+    assert client.post(f"/api/tools/{tool}", json={}).status_code == 400
+    assert fake_exec.commands == []
+
+
+def test_recon_rustscan_ports_go_to_nmap(server, fake_exec, monkeypatch):
+    runner = _run_flow(server, monkeypatch, fake_exec,
+                       ["rustscan", "nmap", "ffuf", "subfinder"], "10.0.0.5 -> [22,80]\n")
+    cmds = fake_exec.commands
+    assert cmds[0] == "rustscan -a 10.0.0.5 -g --ulimit 5000"
+    assert cmds[1] == "nmap -sV -T4 -Pn -p 22,80 10.0.0.5"
+    # nmap's (fake) output has no ports, so the web steps follow nmap: none
+    assert [s["tool"] + ":" + s["status"] for s in runner.steps][2:] == ["ffuf:skipped", "subfinder:skipped"]
+
+
+def test_recon_rustscan_alone_feeds_web_steps(server, fake_exec, monkeypatch):
+    _run_flow(server, monkeypatch, fake_exec, ["rustscan", "nuclei"], "10.0.0.5 -> [22,8080]\n")
+    assert fake_exec.commands[1] == "nuclei -u http://10.0.0.5:8080 -jsonl -silent -nc"

@@ -4,8 +4,6 @@ services:
   pentagent:
     build:
       context: .
-      args:
-        INSTALL_METASPLOIT: ${INSTALL_METASPLOIT:-false}
     image: pentagent:latest
     container_name: pentagent
     restart: unless-stopped

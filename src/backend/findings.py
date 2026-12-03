@@ -668,6 +668,235 @@ def parse_enum4linux(stdout: str, command: str = "") -> Dict[str, Any]:
     return _finalize(result)
 
 
+# ---------------------------------------------------------------------------
+# JSON-lines helper (nuclei -jsonl, ffuf -json)
+# ---------------------------------------------------------------------------
+def _json_lines(stdout: str):
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            yield obj
+
+
+# ---------------------------------------------------------------------------
+# nuclei (-jsonl): every record already carries a severity
+# ---------------------------------------------------------------------------
+_NUCLEI_SEV = {"critical": "high", "high": "high", "medium": "medium", "low": "low",
+               "info": "info", "unknown": "info"}
+# Plain output: [template-id] [protocol] [severity] matched-at [extra]
+_NUCLEI_TEXT_RE = re.compile(r'^\[([^\]]+)\]\s+\[([^\]]+)\]\s+\[(critical|high|medium|low|info|unknown)\]\s+(\S+)(.*)$', re.I)
+
+
+def parse_nuclei(stdout: str, command: str = "") -> Dict[str, Any]:
+    result = _empty("nuclei")
+    seen = set()
+
+    def add(tid, name, sev, where, extra):
+        key = (tid, where)
+        if key in seen:
+            return
+        seen.add(key)
+        severity = _NUCLEI_SEV.get((sev or "").lower(), "info")
+        title = name or tid
+        if (sev or "").lower() == "critical":
+            title = "KRİTİK: " + title
+        result["findings"].append({"title": title[:160],
+                                   "detail": " · ".join(filter(None, [where, tid, extra]))[:400],
+                                   "severity": severity})
+
+    records = list(_json_lines(stdout))
+    for r in records:
+        info = r.get("info") or {}
+        extra = ", ".join(str(x) for x in (r.get("extracted-results") or [])[:5])
+        cves = (info.get("classification") or {}).get("cve-id") or []
+        if cves:
+            extra = ", ".join(filter(None, [", ".join(map(str, cves)), extra]))
+        add(r.get("template-id") or r.get("templateID") or "", info.get("name", ""),
+            info.get("severity", ""), r.get("matched-at") or r.get("host") or "", extra)
+    if not records:
+        for line in stdout.splitlines():
+            m = _NUCLEI_TEXT_RE.match(line.strip())
+            if m:
+                tid, _proto, sev, where, extra = m.groups()
+                add(tid, tid, sev, where, extra.strip())
+    return _finalize(result)
+
+
+# ---------------------------------------------------------------------------
+# ffuf (-json lines, or the default text output)
+# ---------------------------------------------------------------------------
+_FFUF_TEXT_RE = re.compile(r'^(\S.*?)\s+\[Status:\s*(\d{3}),\s*Size:\s*(\d+),\s*Words:\s*(\d+),\s*Lines:\s*(\d+)', re.I)
+
+
+_FFUF_VHOST_RE = re.compile(r"Host:\s*FUZZ\.([^\s'\"]+)", re.I)
+
+
+def parse_ffuf(stdout: str, command: str = "") -> Dict[str, Any]:
+    result = _empty("ffuf")
+    # vhost mode (-H "Host: FUZZ.site"): every hit has the same URL, so name the vhost
+    vhost = _FFUF_VHOST_RE.search(command or "")
+    shown = lambda word, url: f"Vhost: {word}.{vhost.group(1)}" if vhost and word else url
+    records = list(_json_lines(stdout))
+    for r in records:
+        if "status" not in r:
+            continue
+        code = str(r.get("status"))
+        word = ",".join(str(v) for v in (r.get("input") or {}).values() if str(v))
+        url = r.get("url") or word
+        redirect = r.get("redirectlocation") or ""
+        result["findings"].append({
+            "title": f"{shown(word, url)}  →  HTTP {code}",
+            "detail": " · ".join(filter(None, [f"FUZZ={word}" if word else "",
+                                                f"Boyut: {r.get('length')} bayt" if r.get("length") is not None else "",
+                                                f"→ {redirect}" if redirect else ""])),
+            "severity": _status_severity(code)})
+    if not records:
+        for line in stdout.splitlines():
+            m = _FFUF_TEXT_RE.match(line.strip())
+            if m:
+                word, code, size = m.group(1), m.group(2), m.group(3)
+                result["findings"].append({"title": f"{shown(word, word)}  →  HTTP {code}",
+                                           "detail": f"Boyut: {size} bayt",
+                                           "severity": _status_severity(code)})
+    return _finalize(result)
+
+
+# ---------------------------------------------------------------------------
+# feroxbuster:  200      GET       48l      132w     1532c http://host/path
+# ---------------------------------------------------------------------------
+_FEROX_RE = re.compile(r'^(\d{3})\s+([A-Z]+)\s+(\d+)l\s+(\d+)w\s+(\d+)c\s+(\S+)(?:\s+=>\s+(\S+))?')
+
+
+def parse_feroxbuster(stdout: str, command: str = "") -> Dict[str, Any]:
+    result = _empty("feroxbuster")
+    seen = set()
+    for line in stdout.splitlines():
+        m = _FEROX_RE.match(line.strip())
+        if not m:
+            continue
+        code, _method, _l, _w, size, url, redirect = m.groups()
+        if url in seen:
+            continue
+        seen.add(url)
+        result["findings"].append({
+            "title": f"{url}  →  HTTP {code}",
+            "detail": " · ".join(filter(None, [f"Boyut: {size} bayt", f"→ {redirect}" if redirect else ""])),
+            "severity": _status_severity(code)})
+    return _finalize(result)
+
+
+# ---------------------------------------------------------------------------
+# smbmap: shares and permissions
+#   ADMIN$        NO ACCESS     Remote Admin
+#   tmp           READ, WRITE   oh noes!
+# ---------------------------------------------------------------------------
+_SMBMAP_SHARE_RE = re.compile(r'^\s*(\S[^\t]*?)\s+(NO ACCESS|READ ONLY|READ, WRITE|WRITE ONLY)\s*(.*)$')
+_SMBMAP_HOST_RE = re.compile(r'IP:\s*(\S+?)(?::\d+)?\s+Name:\s*(\S+)(?:.*?Status:\s*(.+))?', re.I)
+
+
+def parse_smbmap(stdout: str, command: str = "") -> Dict[str, Any]:
+    result = _empty("smbmap")
+    F = result["findings"]
+    readable = 0
+    for line in stdout.splitlines():
+        h = _SMBMAP_HOST_RE.search(line)
+        if h and h.group(3):
+            status = h.group(3).strip()
+            F.append({"title": f"SMB oturumu: {status}", "detail": f"{h.group(1)} ({h.group(2)})",
+                      "severity": "medium" if re.search(r'guest|null|anonymous', status, re.I) else "info"})
+            continue
+        m = _SMBMAP_SHARE_RE.match(line)
+        if not m:
+            continue
+        share, perm, comment = m.group(1).strip(), m.group(2), m.group(3).strip()
+        if share.lower() in ("disk", "----"):
+            continue
+        if perm == "NO ACCESS":
+            continue
+        readable += 1
+        default_share = share.endswith("$")
+        if "WRITE" in perm:
+            sev, title = "high", f"Yazılabilir paylaşım: {share}"
+        elif default_share:
+            sev, title = "low", f"Okunabilir yönetim paylaşımı: {share}"
+        else:
+            sev, title = "medium", f"Okunabilir paylaşım: {share}"
+        F.append({"title": title, "detail": " · ".join(filter(None, [perm, comment])), "severity": sev})
+    if not readable and re.search(r'NO ACCESS', stdout):
+        F.append({"title": "Erişilebilir paylaşım yok", "detail": "Tüm paylaşımlar NO ACCESS",
+                  "severity": "info"})
+    return _finalize(result)
+
+
+# ---------------------------------------------------------------------------
+# subfinder (-silent): one subdomain per line
+# ---------------------------------------------------------------------------
+_HOSTNAME_RE = re.compile(r'^(?:[a-z0-9_](?:[a-z0-9_\-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$', re.I)
+_INTERESTING_SUB = re.compile(r'^(?:dev|test|stag|stage|staging|admin|internal|vpn|jenkins|git|gitlab|beta|old|backup|api|uat|qa)[\w\-]*\.', re.I)
+
+
+def parse_subfinder(stdout: str, command: str = "") -> Dict[str, Any]:
+    result = _empty("subfinder")
+    subs = {}                           # subdomain -> IP (with -active -ip)
+    for line in stdout.splitlines():
+        s, ip = line.strip().lower(), ""
+        if s.startswith("{"):           # -oJ / -json output
+            try:
+                obj = json.loads(s)
+            except ValueError:
+                continue
+            s, ip = str(obj.get("host", "")).lower(), str(obj.get("ip", "") or "")
+        elif "," in s:                  # -ip output: sub.example.com,1.2.3.4
+            s, ip = (x.strip() for x in s.split(",", 1))
+        if _HOSTNAME_RE.match(s) and s not in subs:
+            subs[s] = ip
+    for s, ip in subs.items():
+        interesting = bool(_INTERESTING_SUB.match(s))
+        detail = " · ".join(filter(None, [ip, "Geliştirme / yönetim alanı olabilir" if interesting else ""]))
+        result["findings"].append({"title": f"Alt alan adı: {s}", "detail": detail,
+                                   "severity": "low" if interesting else "info"})
+    return _finalize(result)
+
+
+# ---------------------------------------------------------------------------
+# rustscan (-g greppable): 10.0.0.5 -> [22,80,445]
+# Plain output: "Open 10.0.0.5:22"
+# ---------------------------------------------------------------------------
+_RUSTSCAN_GREP_RE = re.compile(r'^(\S+)\s+->\s+\[([\d,\s]*)\]')
+_RUSTSCAN_OPEN_RE = re.compile(r'^Open\s+\[?([^\]\s]+?)\]?:(\d{1,5})\s*$', re.I)
+
+
+def parse_rustscan(stdout: str, command: str = "") -> Dict[str, Any]:
+    result = _empty("rustscan")
+    found = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        g = _RUSTSCAN_GREP_RE.match(line)
+        if g:
+            found += [p.strip() for p in g.group(2).split(",") if p.strip()]
+            continue
+        o = _RUSTSCAN_OPEN_RE.match(line)
+        if o:
+            found.append(o.group(2))
+    for port in sorted(set(found), key=int):
+        service = PORT_HINTS.get(port, ("", ""))[0]
+        risk = _service_risk(service, port)
+        result["ports"].append({"port": port, "proto": "tcp", "state": "open",
+                                "service": service, "version": "", "risk": risk})
+        if risk in ("high", "medium"):
+            result["findings"].append({
+                "title": f"Açık port {port}/tcp" + (f" ({service})" if service else ""),
+                "detail": "Servis adı porttan tahmin edildi; sürüm için nmap -sV çalıştırın.",
+                "severity": risk})
+    return _finalize(result)
+
+
 PARSERS = {
     "nmap": parse_nmap,
     "nikto": parse_nikto,
@@ -677,6 +906,12 @@ PARSERS = {
     "hydra": parse_hydra,
     "wpscan": parse_wpscan,
     "enum4linux": parse_enum4linux,
+    "nuclei": parse_nuclei,
+    "ffuf": parse_ffuf,
+    "feroxbuster": parse_feroxbuster,
+    "smbmap": parse_smbmap,
+    "subfinder": parse_subfinder,
+    "rustscan": parse_rustscan,
 }
 
 

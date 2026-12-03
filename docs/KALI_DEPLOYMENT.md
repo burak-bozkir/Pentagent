@@ -41,6 +41,16 @@ pip install -r requirements.txt
 > On newer Kali without a venv you may need:
 > `python3 -m pip install -r requirements.txt --break-system-packages`
 
+The scan tools come from apt. A default Kali install has most of them; add the newer ones with:
+
+```bash
+sudo apt update
+sudo apt install -y nuclei ffuf feroxbuster smbmap subfinder rustscan seclists
+nuclei -update-templates      # nuclei templates (also fetched on first run)
+```
+
+The dashboard's **Araçlar** page (and `GET /api/tools/available`) shows which tools the server found.
+
 ## 3. Run the server
 
 ```bash

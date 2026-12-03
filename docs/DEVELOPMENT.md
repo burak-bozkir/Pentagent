@@ -39,8 +39,17 @@ Open **http://127.0.0.1:5001/**. Or use the launcher: `scripts/start_api.sh` (Li
 - **New parser:** add a `parse_<tool>` function in `findings.py` and register it in `PARSERS`.
 - **Recon workflow:** the pure logic (which ports count as web, command builders, input validation,
   aggregation) lives in `recon.py` and is unit-tested by `test_recon.py`. The runner (`ReconRunner`)
-  and the `/api/workflows/*` endpoints are in `kali_server.py`. To add a follow-up tool, extend
-  `recon.plan_web_steps` and give the tool a parser in `findings.py`.
+  and the `/api/workflows/*` endpoints are in `kali_server.py`. To add a tool to recon flows, add
+  it to `recon.FLOW_TOOLS` (scope, default args, wordlist, optional `discovers` / `needs_domain`)
+  and `recon._BUILDERS`, and give it a parser in `findings.py`. The dashboard's flow builder picks
+  it up from `/api/tools/available`.
+- **New tool (checklist):** in `kali_server.py` a `@tool_route("<tool>")` endpoint (every user value
+  through `shell_arg()`), an entry in `TOOL_TIMEOUTS`, `KALI_TOOLS` and the `TOOL_MODEL_MAPPING`
+  list (its `<tool>_history` table); a parser in `findings.py`; an MCP tool in `mcp_server.py`; the
+  apt package in the `Dockerfile`; in `dashboard.html` the `TOOL_CARDS`, `CHIPS`, `PARAM_HELP`,
+  `TARGET_HINT`, `buildBody()` and `cmdLines()` entries (plus `WL_KIND` if it takes a wordlist, and
+  the hidden `select#tool` / quick launch `#q-tool` options); optionally a recon flow entry (above).
+  Then add tests and update `docs/API.md` and the README tool table.
 
 ## Testing
 
@@ -71,7 +80,8 @@ python3 src/tests/test_recon.py
 # shell quoting of user values in tool commands (no server, nothing executed)
 python3 src/tests/test_shell_quoting.py
 
-# findings parsers for hydra, wpscan (text + JSON) and enum4linux (sample outputs)
+# findings parsers for hydra, wpscan (text + JSON) and enum4linux (sample outputs);
+# nuclei / ffuf / feroxbuster / smbmap / subfinder / rustscan are in tests/test_findings_new_tools.py
 python3 src/tests/test_findings_parsers.py
 
 # security defaults: CORS off, /api/command off, SECRET_KEY (no server)
