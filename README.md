@@ -7,8 +7,10 @@
 <sub>Formerly **Kali MCP Server** (`kali-mcp-server`).</sub>
 
 <p align="center">
-  <img src="docs/screenshot-dashboard.png" alt="Pentagent dashboard" width="900">
+  <img src="docs/screenshot-dashboard.png" alt="Pentagent overview: quick launch with command preview, stats, nmap findings and recent scans" width="900">
 </p>
+
+> 🚧 **Under active development.** Pentagent works end to end, but new tools and features land often and the API may still change. See the [Roadmap](#️-roadmap).
 
 Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, nikto, hydra, and more) into a single, modern application. You can drive scans from a real-time web dashboard **or** expose the same tools to an AI assistant through MCP — the raw tool output is parsed into structured, risk-rated findings and can be exported to a professional PDF report.
 
@@ -21,9 +23,11 @@ Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, ni
 - **Per-tool timeouts** — sensible defaults per tool (nmap 15 min, gobuster/nikto/sqlmap 30 min, hydra 1 h), overridable per scan from the UI/API/MCP or via `TIMEOUT_<TOOL>` env vars. A timeout keeps the partial output.
 - **Chained recon workflow** — build your own flow: pick tools (rustscan, nmap, enum4linux, smbmap, subfinder, gobuster, dirb, ffuf, feroxbuster, nikto, nuclei, wpscan, sqlmap) in any order, each with its own parameters and wordlist. Host tools run once on the target; web tools run on every web port the last port scan (nmap or rustscan) found (http/https, 8080, 8443, ...). A rustscan step hands its open ports to the next nmap step, and subfinder is skipped when the target is an IP. Default flow: nmap → gobuster → nikto. One click in the dashboard (or one MCP call) runs it, with live per-step progress, combined risk-rated findings and one PDF report for the whole run.
 
-  <p align="center"><img src="docs/screenshot-recon.png" alt="Chained recon workflow: nmap, then gobuster and nikto on each web port" width="800"></p>
+  <p align="center"><img src="docs/screenshot-recon.png" alt="Recon flow builder: rustscan, nmap, smbmap, ffuf, feroxbuster and nuclei in a custom order, with the command preview" width="800"></p>
 - **Structured findings** — raw output from nmap / rustscan / nikto / nuclei / gobuster / dirb / ffuf / feroxbuster / sqlmap / hydra / wpscan / enum4linux / smbmap / subfinder is parsed into open ports and risk-rated findings (high / medium / low / info), filterable by category in the dashboard.
 - **Scan templates** — 8 built-in templates plus your own saved configurations, with one-click launch.
+
+  <p align="center"><img src="docs/screenshot-templates.png" alt="Templates page: chained recon card and built-in scan templates" width="800"></p>
 - **PDF reports** — per-scan and summary reports with a branded layout, findings section, and full Unicode (Turkish) support.
 - **Modern UI** — a sidebar app with seven pages (overview with quick launch and live console, new scan, recon flow builder, history with a detail panel, templates, PDF reports, tools/server status), a light/dark theme and Turkish labels. Both the quick launch and the scan page show the exact command before it runs, suggest common parameters per tool and offer five popular wordlists for gobuster, dirb, ffuf, feroxbuster and john. ffuf has a mode switch (directories, vhost, subdomain) with subdomain wordlists for the name modes.
 - **MCP integration** — the same tools are exposed to AI agents (e.g. Claude Desktop) via the Model Context Protocol.
@@ -60,6 +64,14 @@ python3 src/backend/kali_server.py --port 5001 --ip 0.0.0.0
 ```
 
 Then open the dashboard at **http://127.0.0.1:5001/**
+
+Most tools ship with Kali. Install the newer ones (and the subdomain wordlists from seclists) with:
+
+```bash
+sudo apt install -y nuclei ffuf feroxbuster smbmap subfinder rustscan seclists
+```
+
+The **Araçlar** (tools) page shows which tools the server found.
 
 ## 🐳 Docker (one command)
 
@@ -138,7 +150,7 @@ Set via environment variables (see [`.env.example`](.env.example)):
 │        └───────────┬─────────────────┘        │
 │         SQLite (per-tool scan history)        │
 │         findings.py (output → findings)       │
-│   recon.py + ReconRunner (nmap → web tools)   │
+│   recon.py + ReconRunner (custom tool flows)  │
 └──────────────────────┬───────────────────────┘
                        │  runs
               Kali Linux tools (nmap, sqlmap, …)
@@ -197,7 +209,7 @@ Add this to `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\claude_desk
 }
 ```
 
-Replace the **Python path**, the **repo path**, and `<kali-ip>` with your Kali machine's IP. The `execute_command` tool (any shell command) is only exposed when you add `"--enable-command"` to `args` **and** start the server with `KALI_ENABLE_COMMAND=1`. The Python you point to must have the MCP deps installed (`pip install mcp requests`). Restart Claude Desktop and the `kali` tools appear.
+Replace the **Python path**, the **repo path**, and `<kali-ip>` with your Kali machine's IP. The `execute_command` tool (any shell command) is only exposed when you add `"--enable-command"` to `args` **and** start the server with `KALI_ENABLE_COMMAND=1`. The Python you point to must have the MCP deps installed (`pip install mcp requests`). Restart Claude Desktop and the `pentagent` tools appear.
 
 ## 🧪 Testing
 
@@ -208,7 +220,7 @@ python3 -m pip install -r requirements-dev.txt
 python3 -m pytest
 ```
 
-`tests/test_findings.py` checks the output parsers, `tests/test_api.py` the REST routes, and `tests/test_scripts.py` runs the plain scripts below. GitHub Actions runs the same suite on every push to `main` and every pull request.
+`tests/test_findings.py` and `tests/test_findings_new_tools.py` check the output parsers, `tests/test_api.py` the REST routes and recon flows, and `tests/test_scripts.py` runs the plain scripts below. GitHub Actions runs the same suite on every push to `main` and every pull request.
 
 The plain scripts still work on their own:
 
@@ -226,13 +238,19 @@ Developed and tested on **Kali Linux (rolling)** with **Python 3.11+**.
 
 ## 🗺️ Roadmap
 
-The project is feature-complete but built to grow. Planned next:
+Pentagent is under active development. Planned next:
 
 - **User management & RBAC** — authentication and role-based access to scans and reports.
 - **Scheduled scans** — cron-style recurring scans with result diffing.
 - **Alerting** — notify on new high-risk findings (webhook / email / Discord).
-- ~~**Docker**~~ — done: `docker compose up` (see [Docker](#-docker-one-command)).
-- **Scope allowlist** — only allow scans (UI and MCP) against approved targets/CIDRs.
+- **More tools and integrations** — new scanners as flow steps and MCP tools.
+
+Done so far:
+
+- ~~**Docker**~~ — `docker compose up` (see [Docker](#-docker-one-command)).
+- ~~**Chained recon workflow**~~ — custom ordered flows with a visual builder.
+- ~~**Dashboard redesign**~~ — sidebar app, command preview, parameter and wordlist suggestions.
+- ~~**New tools**~~ — nuclei, ffuf (dir / vhost / subdomain), feroxbuster, smbmap, subfinder, rustscan.
 
 ## ⚠️ Legal & Ethical Notice
 
