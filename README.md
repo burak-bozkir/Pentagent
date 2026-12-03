@@ -260,6 +260,10 @@ This project is intended for **authorized security testing and educational purpo
 
 Python · Flask · Flask-SocketIO · SQLAlchemy (SQLite) · ReportLab · vanilla JS + Socket.IO
 
+## 🙏 Credits
+
+Pentagent is built on the code of [MCP-Kali-Server](https://github.com/Wh0am123/MCP-Kali-Server) by Yousof Nahya (MIT), which was itself inspired by [project_astro](https://github.com/whit3rabbit0/project_astro). Thanks to both projects for the foundation.
+
 ## 📄 License
 
-Released under the terms in [LICENSE](LICENSE).
+Released under the terms in [LICENSE](LICENSE). The original copyright notice from MCP-Kali-Server is kept there, as the MIT license requires.

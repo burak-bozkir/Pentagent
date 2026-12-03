@@ -65,12 +65,17 @@ For end-to-end checks without Kali, put fake `nmap`/`nikto`/`gobuster`/`sqlmap` 
 ## Docs to keep in sync
 `README.md` (features, MCP config, roadmap), `docs/API.md` (every endpoint), `docs/DEVELOPMENT.md`, `docs/KALI_DEPLOYMENT.md`. When you add or change an endpoint, update `docs/API.md`.
 
-## Roadmap (next candidates)
-1. ~~Chained recon workflow (nmap → gobuster/nikto)~~ — done.
-2. ~~More parsers: hydra, wpscan, enum4linux~~ — done.
-3. ~~Docker / `docker compose up`~~ — done.
-4. Scope allowlist guardrail for MCP and UI (AI-security angle).
-5. Authentication (login) and RBAC, scheduled scans, alerting.
+## Roadmap
+Next candidates (same list as the README):
+1. Authentication (login) and RBAC.
+2. Scheduled scans with result diffing.
+3. Alerting on new high-risk findings (webhook / email / Discord).
+4. More tools and integrations (new flow steps and MCP tools).
+
+Done: chained recon workflow with a custom flow builder; more parsers (hydra, wpscan,
+enum4linux); Docker / `docker compose up`; dashboard redesign; nuclei, ffuf (dir / vhost /
+subdomain), feroxbuster, smbmap, subfinder, rustscan. A scope allowlist was considered and
+dropped by the maintainer.
 
 ## Legal
 Authorized testing only. Keep the legal notice in the README.
