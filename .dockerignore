@@ -13,3 +13,4 @@ src/backend/instance
 *.log
 docs
 scripts
+!scripts/docker-entrypoint.sh
