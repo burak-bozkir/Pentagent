@@ -15,7 +15,7 @@ A successful **scan** response has this shape:
 ```json
 {
   "success": true,
-  "scan_id": "scan_1730000000_ab12c",
+  "scan_id": "3f2b9c1e-8d4a-4b6f-9a1c-2e7d5f0b8c34",
   "command": "nmap -sV -T4 -Pn 10.0.0.5",
   "return_code": 0,
   "timed_out": false,
@@ -33,9 +33,24 @@ A successful **scan** response has this shape:
 
 | Field | Meaning |
 |-------|---------|
-| `scan_id` | ID for the live WebSocket room and `/api/scans/<id>` (generated if omitted) |
+| `scan_id` | ID for the live WebSocket room and `/api/scans/<id>` (a UUID is generated if omitted). Send a random UUID: anyone who knows the ID can read the live output. 8-80 letters, digits, `-`, `_`; an ID already in use is a `400` |
 | `timeout` | Max run time in seconds (10 – `MAX_COMMAND_TIMEOUT`). Omitted = the tool's default (table below) |
 | `async` | `true` → respond **202** at once and run in the background. Poll `GET /api/scans/<scan_id>`. Without it the request blocks until the scan ends (old behaviour) |
+
+**`additional_args` (and nmap's `scan_type`)** are split into words like a shell would
+(quotes group words, e.g. `-H "Cookie: a=b"`), and every word is passed to the tool as one
+literal argument. Shell syntax such as `;`, `&&`, `|`, `$(...)` or `>` is not run; the tool
+just gets it as text. Unbalanced quotes or line breaks are a `400`.
+
+Flags that would let a request run code or read/write files on the server are refused with
+`400` (`'<flag>' is not allowed for <tool>`). Examples: nmap `-oN/-oX/-oA...`, `--datadir`,
+`--script` / `--script-args` with a local path; sqlmap `--eval`, `--alert`, `--output-dir`,
+`--tamper` with a path, `-c`, `-s`, `-t`; nuclei `-code`, `-o`, `-t`/`-w` with an absolute path;
+ffuf `-input-cmd`, `-o`; output flags of gobuster, dirb, nikto, feroxbuster, wpscan, hydra,
+subfinder; john `--pot`, `--session`; smbmap `--upload`, `--download`. The full list is in
+`src/backend/argsafety.py`. Recon flow steps go through the same check.
+
+At most `MAX_CONCURRENT_SCANS` (default 5) single-tool scans run at once; more return **429**.
 
 Default timeouts per tool (override with env `TIMEOUT_<TOOL>`, e.g. `TIMEOUT_GOBUSTER=3600`):
 
@@ -52,9 +67,9 @@ to history and the status is `timeout` (`success: true`, `partial_results: true`
 
 Async start response (**202**):
 ```json
-{ "success": true, "async": true, "scan_id": "scan_1730000000_ab12c", "status": "running",
+{ "success": true, "async": true, "scan_id": "3f2b9c1e-8d4a-4b6f-9a1c-2e7d5f0b8c34", "status": "running",
   "command": "gobuster dir -u http://10.0.0.5 -w ...", "timeout": 1800,
-  "status_url": "/api/scans/scan_1730000000_ab12c" }
+  "status_url": "/api/scans/3f2b9c1e-8d4a-4b6f-9a1c-2e7d5f0b8c34" }
 ```
 
 ### Nmap
@@ -203,8 +218,9 @@ POST /api/tools/john
 POST /api/command
 { "command": "whoami" }     // basic injection guard applied
 ```
-**Disabled by default** (returns `403`): it runs any shell command. Enable it with
-`KALI_ENABLE_COMMAND=1`.
+**Disabled by default** (returns `403`): it is a full shell, and its small pattern filter is not
+a security boundary (pipes and redirects pass). Enable it with `KALI_ENABLE_COMMAND=1` only on
+a machine nobody else can reach.
 
 ### Live scan state & buffered output
 ```
@@ -453,10 +469,13 @@ workflow events **and** every step's `scan_started` / `scan_output` / `scan_comp
 
 ```json
 { "error": "Target parameter is required" }        // 400
+{ "error": "'-oN' is not allowed for nmap ..." }    // 400
 { "error": "The generic command endpoint is disabled..." } // 403
+Forbidden: unknown Host header ...                  // 403 (plain text, see Notes)
 { "error": "Scan not found in history" }            // 404
 { "error": "workflow_id already exists" }           // 409
 { "error": "Aynı anda en fazla 2 recon akışı ..." } // 429
+{ "error": "At most 5 scans can run at once ..." }  // 429
 { "error": "PDF support not installed..." }         // 503
 { "error": "Server error: ..." }                    // 500
 ```
@@ -493,6 +512,10 @@ curl -OJ http://127.0.0.1:5001/api/workflows/<workflow-id>/report
 ## Notes
 
 - **No authentication** is implemented — run on a trusted network only.
+- The `Host` header must be an IP address, `localhost`, or a name listed in `ALLOWED_HOSTS`
+  (comma separated; `*` turns the check off). Other hosts get a plain-text **403**. This blocks
+  DNS-rebinding attacks, where a website points its own domain at `127.0.0.1` to reach the API
+  from your browser. It applies to REST and Socket.IO.
 - CORS is off by default (REST and Socket.IO accept same-origin browsers only). Set
   `CORS_ORIGINS="http://a,http://b"` to allow other origins.
 - Each tool has its own default timeout (see *Tool Execution*); `COMMAND_TIMEOUT` (180 s) only
