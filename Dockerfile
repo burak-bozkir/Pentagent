@@ -10,7 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        python3 python3-venv ca-certificates curl fonts-dejavu-core \
+        python3 python3-venv ca-certificates curl fonts-dejavu-core libcap2-bin \
         nmap gobuster dirb nikto sqlmap enum4linux wpscan hydra john wordlists \
         nuclei ffuf feroxbuster smbmap subfinder rustscan \
         seclists \
@@ -18,9 +18,17 @@ RUN apt-get update \
         gunzip /usr/share/wordlists/rockyou.txt.gz; fi \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Nuclei templates baked into the image (nuclei also fetches them on first run).
-# Tolerant: a failed download (offline build) must not break the image.
-RUN nuclei -update-templates -silent || true
+# The server runs as this unprivileged user, not root. nmap gets only the
+# raw-socket capability it needs for SYN / OS scans (NMAP_PRIVILEGED tells it
+# to use it without being root).
+RUN useradd --create-home --shell /bin/bash pentagent \
+    && setcap cap_net_raw+eip "$(readlink -f "$(command -v nmap)")"
+ENV NMAP_PRIVILEGED=1
+
+# Nuclei templates baked into the image for that user (nuclei also fetches
+# them on first run). Tolerant: a failed download (offline build) must not
+# break the image.
+RUN su pentagent -s /bin/sh -c "nuclei -update-templates -silent" || true
 
 WORKDIR /app
 
@@ -35,8 +43,14 @@ COPY src/ ./src/
 ENV API_IP=0.0.0.0 \
     API_PORT=5001 \
     DATABASE_PATH=/data/scan_history.db
-RUN mkdir -p /data
+RUN mkdir -p /data && chown pentagent:pentagent /data
 VOLUME ["/data"]
+
+# Fixes /data ownership as root, then runs CMD as "pentagent"
+COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod 755 /usr/local/bin/docker-entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 EXPOSE 5001
 

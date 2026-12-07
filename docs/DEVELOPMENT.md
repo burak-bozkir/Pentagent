@@ -102,7 +102,8 @@ curl -X POST http://127.0.0.1:5001/api/tools/nmap \
 
 Everything is configurable via environment variables (see [`.env.example`](../.env.example))
 or CLI flags (`--ip`, `--port`). Key values: `API_PORT`, `API_IP`, `DATABASE_PATH`,
-`COMMAND_TIMEOUT`, `TOOL_STATUS_CACHE_TTL`, `SECRET_KEY`, `CORS_ORIGINS`, `KALI_ENABLE_COMMAND`.
+`COMMAND_TIMEOUT`, `TOOL_STATUS_CACHE_TTL`, `SECRET_KEY`, `CORS_ORIGINS`, `KALI_ENABLE_COMMAND`,
+`ALLOWED_HOSTS`, `MAX_CONCURRENT_SCANS`.
 
 ## Troubleshooting
 

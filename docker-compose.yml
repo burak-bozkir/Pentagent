@@ -24,13 +24,15 @@ services:
       MAX_COMMAND_TIMEOUT: ${MAX_COMMAND_TIMEOUT:-14400}
       MAX_HISTORY: ${MAX_HISTORY:-100}
       MAX_CONCURRENT_WORKFLOWS: ${MAX_CONCURRENT_WORKFLOWS:-2}
+      MAX_CONCURRENT_SCANS: ${MAX_CONCURRENT_SCANS:-5}
+      # Extra host names allowed in the Host header (IPs and localhost always work)
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
       DEBUG_MODE: ${DEBUG_MODE:-0}
     volumes:
       - kali-data:/data
-    # nmap SYN / OS scans need raw sockets
+    # nmap SYN / OS scans need raw sockets (the image gives nmap only this one)
     cap_add:
       - NET_RAW
-      - NET_ADMIN
     # To scan your LAN from the host's own network (Linux only), use host
     # networking instead of `ports:`:
     # network_mode: host

@@ -117,7 +117,7 @@ KALI_BIND=0.0.0.0 docker compose up -d --build
 
 If Docker runs in the Kali VM and Claude Desktop on Windows, start it with `KALI_BIND=0.0.0.0` and use the normal config from [MCP Integration](#-mcp-integration-claude-desktop) with `--server http://<vm-ip>:5001`.
 
-**Network notes.** The container has `NET_RAW`/`NET_ADMIN`, so nmap SYN and OS scans work. Scans go out through Docker's NAT, which is fine for most targets. To scan from the host's own network interface (e.g. a lab subnet only the host sees), uncomment `network_mode: host` in `docker-compose.yml` and remove `ports:` (Linux only).
+**Network notes.** The server runs as an unprivileged `pentagent` user, not root. nmap gets only the `NET_RAW` capability, so SYN and OS scans still work. Scans go out through Docker's NAT, which is fine for most targets. To scan from the host's own network interface (e.g. a lab subnet only the host sees), uncomment `network_mode: host` in `docker-compose.yml` and remove `ports:` (Linux only).
 
 ## ⚙️ Configuration
 
@@ -132,6 +132,8 @@ Set via environment variables (see [`.env.example`](.env.example)):
 | `TIMEOUT_<TOOL>` | per tool | e.g. `TIMEOUT_GOBUSTER=3600` (defaults: nmap 900, gobuster/dirb/nikto/sqlmap/nuclei/ffuf/feroxbuster 1800, wpscan 1200, enum4linux/smbmap/subfinder/rustscan 600, hydra/john 3600) |
 | `MAX_COMMAND_TIMEOUT` | `14400` | Upper limit for any requested timeout |
 | `MAX_CONCURRENT_WORKFLOWS` | `2` | Recon workflows allowed to run at the same time |
+| `MAX_CONCURRENT_SCANS` | `5` | Single-tool scans allowed to run at the same time (more get `429`) |
+| `ALLOWED_HOSTS` | *(empty)* | Extra host names accepted in the `Host` header. IPs and `localhost` always work; others get `403` (DNS-rebinding guard). `*` turns the check off |
 | `TOOL_STATUS_CACHE_TTL` | `60` | Tool-availability cache lifetime (s) |
 | `KALI_ENABLE_COMMAND` | `0` | `1` enables `/api/command` (any shell command). Off by default |
 | `CORS_ORIGINS` | *(empty = off)* | Comma-separated origins allowed to call the API from a browser |

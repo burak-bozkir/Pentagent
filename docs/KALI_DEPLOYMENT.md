@@ -118,4 +118,10 @@ python3 -m pip install reportlab
 
 There is no authentication. Bind to `127.0.0.1` for local-only use, or restrict
 network access with a firewall (e.g. a VirtualBox host-only network). CORS is off and
-`/api/command` (any shell command) is disabled unless `KALI_ENABLE_COMMAND=1`. Only scan systems you are authorized to test.
+`/api/command` (any shell command) is disabled unless `KALI_ENABLE_COMMAND=1`.
+
+Free-form parameters (`additional_args`) are quoted word by word, so they can't run shell
+commands, and tool flags that run code or write files (e.g. `nmap -oN`, `sqlmap --eval`) are
+refused. Requests whose `Host` header is a domain name not in `ALLOWED_HOSTS` are refused
+(IP addresses and `localhost` always work). With `--debug` on a non-loopback address the
+interactive Werkzeug debugger stays off. Only scan systems you are authorized to test.

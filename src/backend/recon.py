@@ -16,6 +16,8 @@ import ipaddress
 import re
 from typing import Dict, Any, List, Optional, Tuple
 
+import argsafety
+
 # ---------------------------------------------------------------------------
 # Defaults & limits
 # ---------------------------------------------------------------------------
@@ -127,6 +129,12 @@ def normalize_options(data: Dict[str, Any], default_timeout: Optional[int] = Non
         steps, err = legacy_steps(opts), None
     if err:
         return {}, err
+    # Flags that run code or write files (sqlmap --eval, nmap -oN ...) are
+    # refused here too; _ARGS_RE already keeps quotes and shell syntax out.
+    for i, step in enumerate(steps, start=1):
+        err = argsafety.check_flags(step["tool"], step["args"].split())
+        if err:
+            return {}, f"Adım {i}: {err}"
     opts["steps"] = steps
 
     try:
