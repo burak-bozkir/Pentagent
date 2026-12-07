@@ -8,6 +8,7 @@ Some of the code here was inspired by https://github.com/whit3rabbit0/project_as
 import argparse
 import functools
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -45,6 +46,7 @@ try:
 except ImportError:
     pass  # python-dotenv not installed, use system environment variables
 
+import argsafety                     # free-form tool flags: split, check, quote
 import findings as findings_parser  # raw tool output -> structured findings
 import recon                         # chained recon logic (web ports, commands)
 
@@ -229,6 +231,61 @@ if CORS_ORIGINS:
         logger.warning("Flask-CORS not installed. CORS support disabled. Install with: pip install flask-cors")
 else:
     logger.info("CORS disabled (same-origin only). Set CORS_ORIGINS to allow other origins.")
+
+
+# Host header check (DNS rebinding). A malicious website can point its own
+# domain at 127.0.0.1 and then talk to this server "same-origin" from the
+# user's browser. Such requests carry the attacker's domain in Host, so only
+# IP literals, localhost and the names in ALLOWED_HOSTS are accepted. An IP
+# Host can't be rebound, so reaching a Kali VM at http://<kali-ip>:5001 works
+# without configuration. ALLOWED_HOSTS="*" turns the check off.
+ALLOWED_HOSTS = {h.strip().lower().rstrip(".") for h in os.environ.get("ALLOWED_HOSTS", "").split(",")
+                 if h.strip()} | {"localhost"}
+
+
+def _host_name(host_header: str) -> str:
+    """Host header without the port, lowercased ("[::1]:5001" -> "::1")."""
+    h = host_header.strip().lower()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else h
+    if h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    return h.rstrip(".")
+
+
+def host_allowed(host_header: Optional[str]) -> bool:
+    if not host_header or "*" in ALLOWED_HOSTS:
+        return True
+    name = _host_name(host_header)
+    if name in ALLOWED_HOSTS:
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+class HostGuard:
+    """WSGI middleware in front of Flask AND Socket.IO: unknown Host -> 403."""
+
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        host = environ.get("HTTP_HOST")
+        if not host_allowed(host):
+            logger.warning(f"Rejected request with Host '{host}' (not in ALLOWED_HOSTS)")
+            body = (b"Forbidden: unknown Host header. Open the panel by IP or localhost, "
+                    b"or add the name to ALLOWED_HOSTS.")
+            start_response("403 Forbidden", [("Content-Type", "text/plain; charset=utf-8"),
+                                             ("Content-Length", str(len(body)))])
+            return [body]
+        return self.wsgi_app(environ, start_response)
+
+
+# Wrap after SocketIO() so the Socket.IO endpoint is covered too
+app.wsgi_app = HostGuard(app.wsgi_app)
 
 
 def socket_emit(event: str, data: Dict[str, Any], room: str):
@@ -837,6 +894,13 @@ def execute_command(command: str, record_history: bool = True, tool_name: str = 
     return run_executor(executor, record_history=record_history)
 
 
+# Single-tool scans running at once (recon flows have their own limit). A scan
+# can run for hours, so without a cap a flood of requests exhausts the box.
+MAX_CONCURRENT_SCANS = int(os.environ.get("MAX_CONCURRENT_SCANS", 5))
+_tool_scans: set = set()
+_tool_scans_lock = threading.Lock()
+
+
 def run_tool(params: Dict[str, Any], command: str, tool_name: str, target: str,
              scan_id: str, on_done=None):
     """
@@ -852,13 +916,20 @@ def run_tool(params: Dict[str, Any], command: str, tool_name: str, target: str,
     except (TypeError, ValueError):
         return jsonify({"error": "'timeout' must be a number of seconds"}), 400
 
-    executor = create_executor(command, tool_name=tool_name, target=target,
-                               scan_id=scan_id, timeout=timeout)
+    with _tool_scans_lock:
+        if len(_tool_scans) >= MAX_CONCURRENT_SCANS:
+            return jsonify({"error": f"At most {MAX_CONCURRENT_SCANS} scans can run at once; "
+                                     "wait for one to finish or cancel it (MAX_CONCURRENT_SCANS)"}), 429
+        executor = create_executor(command, tool_name=tool_name, target=target,
+                                   scan_id=scan_id, timeout=timeout)
+        _tool_scans.add(executor.scan_id)
 
     def _run():
         try:
             return run_executor(executor)
         finally:
+            with _tool_scans_lock:
+                _tool_scans.discard(executor.scan_id)
             if on_done:
                 try:
                     on_done()
@@ -953,8 +1024,23 @@ def _bad(message: str):
     return jsonify({"error": message}), 400
 
 
+_SCAN_ID_RE = re.compile(r'^[A-Za-z0-9_\-]{8,80}$')
+
+
 def _scan_id(params: Dict[str, Any]) -> str:
-    return params.get("scan_id") or str(uuid.uuid4())
+    """The client's scan_id (so it can join the Socket.IO room first) or a new UUID.
+
+    Clients should send a random UUID: anyone who knows a scan_id can read its
+    live output, so a guessable ID leaks results.
+    """
+    sid = str(params.get("scan_id") or "").strip()
+    if not sid:
+        return str(uuid.uuid4())
+    if not _SCAN_ID_RE.match(sid):
+        raise BadRequest("scan_id may only contain letters, digits, '-' and '_' (8-80 characters)")
+    if sid in scan_registry:
+        raise BadRequest("scan_id is already in use")
+    return sid
 
 
 def _cmd(*parts: str) -> str:
@@ -962,10 +1048,50 @@ def _cmd(*parts: str) -> str:
     return " ".join(p for p in parts if p)
 
 
+class BadRequest(Exception):
+    """Raised while building a tool command; tool_route turns it into a 400."""
+
+
+def _flag_words(value: Any, field: str = "additional_args") -> List[str]:
+    words, err = argsafety.split_args(value)
+    if err:
+        raise BadRequest(f"{field}: {err}")
+    return words
+
+
+def _guard(tool: str, words: List[str]):
+    err = argsafety.check_flags(tool, words)
+    if err:
+        raise BadRequest(err)
+
+
+def _quote_words(words: List[str]) -> str:
+    return " ".join(shlex.quote(w) for w in words)
+
+
+def _extra(p: Dict[str, Any], tool: str, default: str = "", after=()) -> str:
+    """The request's additional_args, split into words, checked and quoted.
+
+    Every word becomes one literal argument, so "; id" or "$(id)" can't reach
+    the shell. `after` lists the words that follow in the command (e.g. the
+    target), so a flag at the end can't take them as its value.
+    """
+    words = _flag_words(p.get("additional_args", default))
+    _guard(tool, words + [str(a) for a in after if a])
+    return _quote_words(words)
+
+
 def tool_route(tool: str):
     """POST /api/tools/<tool> with the shared error handling."""
     def wrap(fn):
-        return app.route(f"/api/tools/{tool}", methods=["POST"])(api_errors("Server error")(fn))
+        @functools.wraps(fn)
+        def inner(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except BadRequest as e:
+                logger.warning(f"Rejected {tool} request: {e}")
+                return _bad(str(e))
+        return app.route(f"/api/tools/{tool}", methods=["POST"])(api_errors("Server error")(inner))
     return wrap
 
 
@@ -1013,9 +1139,13 @@ def nmap():
         logger.warning(f"Invalid target for nmap: {target}")
         return _bad("Invalid target format. Use IP address, hostname, or CIDR notation.")
     ports = p.get("ports", "")
-    # scan_type / additional_args hold several flags, so they stay unquoted
-    command = _cmd("nmap", p.get("scan_type", "-sCV"), ports and f"-p {shell_arg(ports)}",
-                   p.get("additional_args", "-T4 -Pn"), shell_arg(target))
+    # scan_type / additional_args hold several flags: split into words, checked
+    # together (a flag in one can't take a value from the other), each quoted
+    scan_type = _flag_words(p.get("scan_type", "-sCV"), "scan_type")
+    extra = _flag_words(p.get("additional_args", "-T4 -Pn"))
+    _guard("nmap", scan_type + (["-p", str(ports)] if ports else []) + extra + [target])
+    command = _cmd("nmap", _quote_words(scan_type), ports and f"-p {shell_arg(ports)}",
+                   _quote_words(extra), shell_arg(target))
     return run_tool(p, command, "nmap", target, _scan_id(p))
 
 
@@ -1029,7 +1159,7 @@ def gobuster():
         return _bad(f"Invalid mode: {mode}. Must be one of: dir, dns, fuzz, vhost")
     wordlist = p.get("wordlist") or DEFAULT_WORDLIST
     command = _cmd(f"gobuster {mode} -u {shell_arg(url)} -w {shell_arg(wordlist)}",
-                   p.get("additional_args", ""))
+                   _extra(p, "gobuster"))
     return run_tool(p, command, "gobuster", url, _scan_id(p))
 
 
@@ -1040,7 +1170,7 @@ def dirb():
     if not url:
         return _bad("URL parameter is required")
     command = _cmd(f"dirb {shell_arg(url)} {shell_arg(p.get('wordlist', DEFAULT_WORDLIST))}",
-                   p.get("additional_args", ""))
+                   _extra(p, "dirb"))
     return run_tool(p, command, "dirb", url, _scan_id(p))
 
 
@@ -1050,7 +1180,7 @@ def nikto():
     target = p.get("target", "")
     if not target:
         return _bad("Target parameter is required")
-    command = _cmd(f"nikto -h {shell_arg(target)}", p.get("additional_args", ""))
+    command = _cmd(f"nikto -h {shell_arg(target)}", _extra(p, "nikto"))
     return run_tool(p, command, "nikto", target, _scan_id(p))
 
 
@@ -1062,7 +1192,7 @@ def sqlmap():
         return _bad("URL parameter is required")
     # The URL almost always carries a query string (?id=1&cat=2) -> must be quoted
     command = _cmd(f"sqlmap -u {shell_arg(url)} --batch", data and f"--data={shell_arg(data)}",
-                   p.get("additional_args", ""))
+                   _extra(p, "sqlmap"))
     return run_tool(p, command, "sqlmap", url, _scan_id(p))
 
 
@@ -1079,7 +1209,7 @@ def hydra():
     command = _cmd("hydra -t 4",
                    f"-l {shell_arg(username)}" if username else f"-L {shell_arg(username_file)}",
                    f"-p {shell_arg(password)}" if password else f"-P {shell_arg(password_file)}",
-                   p.get("additional_args", ""), shell_arg(target), shell_arg(service))
+                   _extra(p, "hydra", after=(target, service)), shell_arg(target), shell_arg(service))
     return run_tool(p, command, "hydra", target, _scan_id(p))
 
 
@@ -1092,7 +1222,7 @@ def john():
     fmt, wordlist = p.get("format", ""), p.get("wordlist", "/usr/share/wordlists/rockyou.txt")
     command = _cmd("john", fmt and f"--format={shell_arg(fmt)}",
                    wordlist and f"--wordlist={shell_arg(wordlist)}",
-                   p.get("additional_args", ""), shell_arg(hash_file))
+                   _extra(p, "john", after=(hash_file,)), shell_arg(hash_file))
     return run_tool(p, command, "john", hash_file, _scan_id(p))
 
 
@@ -1102,7 +1232,7 @@ def wpscan():
     url = p.get("url", "")
     if not url:
         return _bad("URL parameter is required")
-    command = _cmd(f"wpscan --url {shell_arg(url)}", p.get("additional_args", ""))
+    command = _cmd(f"wpscan --url {shell_arg(url)}", _extra(p, "wpscan"))
     return run_tool(p, command, "wpscan", url, _scan_id(p))
 
 
@@ -1112,7 +1242,7 @@ def enum4linux():
     target = p.get("target", "")
     if not target:
         return _bad("Target parameter is required")
-    command = _cmd("enum4linux", p.get("additional_args", "-a"), shell_arg(target))
+    command = _cmd("enum4linux", _extra(p, "enum4linux", "-a", after=(target,)), shell_arg(target))
     return run_tool(p, command, "enum4linux", target, _scan_id(p))
 
 
@@ -1126,7 +1256,7 @@ def nuclei():
     # -jsonl: one JSON record per finding (parsed by findings.parse_nuclei)
     command = _cmd(f"nuclei -u {shell_arg(url)} -jsonl -silent -nc",
                    sev and f"-severity {shell_arg(sev)}", tags and f"-tags {shell_arg(tags)}",
-                   p.get("additional_args", ""))
+                   _extra(p, "nuclei"))
     return run_tool(p, command, "nuclei", url, _scan_id(p))
 
 
@@ -1164,7 +1294,8 @@ def ffuf():
                          "" if _FFUF_FILTER_RE.search(args) else "-ac")
         else:
             url = urlunsplit((parts.scheme, "FUZZ." + parts.netloc, parts.path, parts.query, ""))
-    command = _cmd(f"ffuf -u {shell_arg(url)} -w {shell_arg(wordlist)} -json -noninteractive", extra, args)
+    command = _cmd(f"ffuf -u {shell_arg(url)} -w {shell_arg(wordlist)} -json -noninteractive", extra,
+                   _extra(p, "ffuf"))
     return run_tool(p, command, "ffuf", url, _scan_id(p))
 
 
@@ -1177,7 +1308,7 @@ def feroxbuster():
     wordlist = p.get("wordlist") or DEFAULT_WORDLIST
     # --no-state: no resume files in the working dir; -q: no progress bars
     command = _cmd(f"feroxbuster -u {shell_arg(url)} -w {shell_arg(wordlist)} --no-state -q",
-                   "-k" if url.lower().startswith("https") else "", p.get("additional_args", ""))
+                   "-k" if url.lower().startswith("https") else "", _extra(p, "feroxbuster"))
     return run_tool(p, command, "feroxbuster", url, _scan_id(p))
 
 
@@ -1192,7 +1323,7 @@ def smbmap():
     user, password, domain = p.get("username", ""), p.get("password", ""), p.get("domain", "")
     command = _cmd(f"smbmap -H {shell_arg(target)}", user and f"-u {shell_arg(user)}",
                    password and f"-p {shell_arg(password)}", domain and f"-d {shell_arg(domain)}",
-                   p.get("additional_args", ""))
+                   _extra(p, "smbmap"))
     return run_tool(p, command, "smbmap", target, _scan_id(p))
 
 
@@ -1202,7 +1333,7 @@ def subfinder():
     domain = p.get("domain") or p.get("target", "")
     if not domain:
         return _bad("Domain parameter is required")
-    command = _cmd(f"subfinder -d {shell_arg(domain)} -silent", p.get("additional_args", ""))
+    command = _cmd(f"subfinder -d {shell_arg(domain)} -silent", _extra(p, "subfinder"))
     return run_tool(p, command, "subfinder", domain, _scan_id(p))
 
 
@@ -1217,7 +1348,7 @@ def rustscan():
     ports = p.get("ports", "")
     # -g: greppable "host -> [ports]" only, no automatic nmap run
     command = _cmd(f"rustscan -a {shell_arg(target)} -g", ports and f"-p {shell_arg(ports)}",
-                   p.get("additional_args", "--ulimit 5000"))
+                   _extra(p, "rustscan", "--ulimit 5000"))
     return run_tool(p, command, "rustscan", target, _scan_id(p))
 
 
@@ -1471,7 +1602,7 @@ def _build_pdf(title: str, story_fn) -> bytes:
     doc = SimpleDocTemplate(buf, pagesize=A4, topMargin=22 * mm, bottomMargin=18 * mm,
                             leftMargin=18 * mm, rightMargin=18 * mm)
     styles = _report_styles()
-    story = [Paragraph(title, styles['KTitle']),
+    story = [Paragraph(_xesc(title), styles['KTitle']),
              Paragraph(f"Report generated on {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC",
                        styles['KSub'])]
     story_fn(story, styles)
@@ -1480,13 +1611,17 @@ def _build_pdf(title: str, story_fn) -> bytes:
 
 
 def _cells(values, styles, bold: bool = False):
+    """One Paragraph per value. Values are escaped: scan output and targets
+    often contain "<" or "&" (nikto XSS findings, URLs), which ReportLab would
+    otherwise parse as markup and fail on (or render as links)."""
     fmt = "<b>{}</b>" if bold else "{}"
-    return [Paragraph(fmt.format(v), styles['BodyText']) for v in values]
+    return [Paragraph(fmt.format(_xesc(str(v))), styles['BodyText']) for v in values]
 
 
 def _meta_table(rows, styles):
-    """Two-column key/value table."""
-    t = Table([_cells([f"<b>{k}</b>", v], styles) for k, v in rows], colWidths=[38 * mm, 130 * mm])
+    """Two-column key/value table (keys bold)."""
+    t = Table([_cells([k], styles, bold=True) + _cells([v], styles) for k, v in rows],
+              colWidths=[38 * mm, 130 * mm])
     t.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (0, -1), colors.HexColor("#f0f4fa")),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#dbe2ee")),
@@ -1535,8 +1670,8 @@ def _findings_section(story, styles, findings_data, show_overview: bool = True):
     ports = findings_data.get("ports", [])
     if ports:
         story.append(Paragraph("Open Ports &amp; Services", styles['KSection']))
-        rows = [_cells([f"{p['port']}/{p['proto']}", p.get("service", ""), p.get("version", "") or "-",
-                        f"<b>{p['risk'].upper()}</b>"], styles) for p in ports]
+        rows = [_cells([f"{p['port']}/{p['proto']}", p.get("service", ""), p.get("version", "") or "-"],
+                       styles) + _cells([p['risk'].upper()], styles, bold=True) for p in ports]
         risk_colors = [('TEXTCOLOR', (3, i), (3, i), colors.HexColor(SEV_COLORS.get(p['risk'], "#333333")))
                        for i, p in enumerate(ports, start=1)]
         story.append(_data_table(("Port", "Service", "Version", "Risk"), rows, (22, 30, 86, 24),
@@ -1548,10 +1683,10 @@ def _findings_section(story, styles, findings_data, show_overview: bool = True):
         story.append(Paragraph("Highlighted Findings", styles['KSection']))
         for f in sorted(flist, key=lambda x: _SEV_ORDER.get(x.get("severity"), 9)):
             sev = f.get("severity", "info")
-            html = (f'<font color="{SEV_COLORS.get(sev, "#333333")}"><b>[{sev.upper()}]</b></font> '
-                    f'<b>{f.get("title", "")}</b>')
+            html = (f'<font color="{SEV_COLORS.get(sev, "#333333")}"><b>[{_xesc(sev.upper())}]</b></font> '
+                    f'<b>{_xesc(str(f.get("title", "")))}</b>')
             if f.get("detail"):
-                html += f'<br/><font size="8" color="#55627d">{f["detail"]}</font>'
+                html += f'<br/><font size="8" color="#55627d">{_xesc(str(f["detail"]))}</font>'
             story.append(Paragraph(html, styles['BodyText']))
             story.append(Spacer(1, 5))
 
@@ -1634,7 +1769,7 @@ def build_workflow_pdf(wf: Dict[str, Any]) -> bytes:
             ("Started", _short_time(wf.get("created_at"))),
             ("Finished", _short_time(wf.get("finished_at"))),
             ("Open ports", s.get("open_ports", 0)),
-            ("Web targets", _xesc(web_urls)),
+            ("Web targets", web_urls),
             ("Steps", f"{s.get('steps_done', 0)} done / {s.get('steps_failed', 0)} failed / "
                       f"{s.get('steps_total', 0)} total"),
             ("High / Medium", f"{s.get('high', 0)} / {s.get('medium', 0)}"),
@@ -1648,7 +1783,7 @@ def build_workflow_pdf(wf: Dict[str, Any]) -> bytes:
 
         steps = wf.get("steps", [])
         story.append(Paragraph("Steps", styles['KSection']))
-        rows = [_cells([st.get("index", 0) + 1, st.get("tool", ""), _xesc(st.get("target", "")),
+        rows = [_cells([st.get("index", 0) + 1, st.get("tool", ""), st.get("target", ""),
                         st.get("status", ""), f"{st.get('duration') or 0:.1f}s",
                         (st.get("summary") or {}).get("total", 0)], styles) for st in steps]
         story.append(_data_table(("#", "Tool", "Target", "Status", "Time", "Findings"), rows,
@@ -2145,6 +2280,15 @@ def cancel_scan(scan_id):
     return jsonify({'success': True, 'message': f'Scan {scan_id} cancelled'})
 
 
+def is_loopback(ip: str) -> bool:
+    if (ip or "").lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(ip.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Run the Kali Linux API Server")
     parser.add_argument("--debug", action="store_true", help="Enable debug mode")
@@ -2160,8 +2304,19 @@ if __name__ == "__main__":
     debug = DEBUG_MODE or args.debug
     if debug:
         logger.setLevel(logging.DEBUG)
+    # The Werkzeug debugger runs Python typed into an error page. Never expose
+    # it beyond this machine: on a non-loopback address debug keeps the extra
+    # logging but the interactive debugger stays off.
+    use_debugger = debug and is_loopback(args.ip)
+    if debug and not use_debugger:
+        logger.warning(f"Debug mode on {args.ip}: the interactive Werkzeug debugger is disabled "
+                       "(it would let anyone on the network run code). Bind to 127.0.0.1 to use it.")
+    if not is_loopback(args.ip):
+        logger.warning(f"Listening on {args.ip}: anyone who can reach this port can start scans "
+                       "(there is no login yet). Use it only on a trusted lab network.")
     logger.info(f"Starting Kali Linux Tools API Server on {args.ip}:{args.port}")
     if socketio:
-        socketio.run(app, host=args.ip, port=args.port, debug=debug, allow_unsafe_werkzeug=True)
+        socketio.run(app, host=args.ip, port=args.port, debug=debug, use_debugger=use_debugger,
+                     allow_unsafe_werkzeug=True)
     else:
-        app.run(host=args.ip, port=args.port, debug=debug)
+        app.run(host=args.ip, port=args.port, debug=debug, use_debugger=use_debugger)
