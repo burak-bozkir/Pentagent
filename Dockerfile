@@ -21,8 +21,17 @@ RUN apt-get update \
 # The server runs as this unprivileged user, not root. nmap gets only the
 # raw-socket capability it needs for SYN / OS scans (NMAP_PRIVILEGED tells it
 # to use it without being root).
+# On Kali, /usr/bin/nmap is a shell wrapper and the real binary is
+# /usr/lib/nmap/nmap, which the package gives net_raw + net_admin +
+# net_bind_service. A binary whose file capabilities exceed the container's
+# bounding set can't be executed at all ("Operation not permitted"), and the
+# container only gets NET_RAW, so the capabilities are reduced to that one.
 RUN useradd --create-home --shell /bin/bash pentagent \
-    && setcap cap_net_raw+eip "$(readlink -f "$(command -v nmap)")"
+    && NMAP_BIN=/usr/lib/nmap/nmap \
+    && if [ ! -x "$NMAP_BIN" ]; then NMAP_BIN="$(readlink -f "$(command -v nmap)")"; fi \
+    && { setcap -r /usr/bin/nmap 2>/dev/null || true; } \
+    && setcap cap_net_raw+eip "$NMAP_BIN" \
+    && getcap "$NMAP_BIN"
 ENV NMAP_PRIVILEGED=1
 
 # Nuclei templates baked into the image for that user (nuclei also fetches
