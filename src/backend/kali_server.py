@@ -1069,6 +1069,25 @@ def _quote_words(words: List[str]) -> str:
     return " ".join(shlex.quote(w) for w in words)
 
 
+def file_exists(path: str) -> bool:
+    """Separate function so tests (which have no Kali wordlists) can stub it."""
+    return os.path.isfile(path)
+
+
+def _need_file(path: Any, field: str) -> str:
+    """Refuse a wordlist / hash / user list that doesn't exist on this machine.
+
+    Without this the tool starts, prints "could not open" on stderr and some
+    (feroxbuster) still exit 0, so the scan looks completed with no results.
+    """
+    s = str(path or "").strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
+        s = s[1:-1]
+    if s and not file_exists(s):
+        raise BadRequest(f"{field} not found on the server: {s}")
+    return path
+
+
 def _extra(p: Dict[str, Any], tool: str, default: str = "", after=()) -> str:
     """The request's additional_args, split into words, checked and quoted.
 
@@ -1157,7 +1176,7 @@ def gobuster():
         return _bad("URL parameter is required")
     if mode not in ("dir", "dns", "fuzz", "vhost"):
         return _bad(f"Invalid mode: {mode}. Must be one of: dir, dns, fuzz, vhost")
-    wordlist = p.get("wordlist") or DEFAULT_WORDLIST
+    wordlist = _need_file(p.get("wordlist") or DEFAULT_WORDLIST, "wordlist")
     command = _cmd(f"gobuster {mode} -u {shell_arg(url)} -w {shell_arg(wordlist)}",
                    _extra(p, "gobuster"))
     return run_tool(p, command, "gobuster", url, _scan_id(p))
@@ -1169,7 +1188,8 @@ def dirb():
     url = p.get("url", "")
     if not url:
         return _bad("URL parameter is required")
-    command = _cmd(f"dirb {shell_arg(url)} {shell_arg(p.get('wordlist', DEFAULT_WORDLIST))}",
+    wordlist = _need_file(p.get("wordlist") or DEFAULT_WORDLIST, "wordlist")
+    command = _cmd(f"dirb {shell_arg(url)} {shell_arg(wordlist)}",
                    _extra(p, "dirb"))
     return run_tool(p, command, "dirb", url, _scan_id(p))
 
@@ -1206,6 +1226,10 @@ def hydra():
         return _bad("Target and service parameters are required")
     if not (username or username_file) or not (password or password_file):
         return _bad("Username/username_file and password/password_file are required")
+    if not username:
+        _need_file(username_file, "username_file")
+    if not password:
+        _need_file(password_file, "password_file")
     command = _cmd("hydra -t 4",
                    f"-l {shell_arg(username)}" if username else f"-L {shell_arg(username_file)}",
                    f"-p {shell_arg(password)}" if password else f"-P {shell_arg(password_file)}",
@@ -1220,6 +1244,8 @@ def john():
     if not hash_file:
         return _bad("Hash file parameter is required")
     fmt, wordlist = p.get("format", ""), p.get("wordlist", "/usr/share/wordlists/rockyou.txt")
+    _need_file(hash_file, "hash_file")
+    _need_file(wordlist, "wordlist")
     command = _cmd("john", fmt and f"--format={shell_arg(fmt)}",
                    wordlist and f"--wordlist={shell_arg(wordlist)}",
                    _extra(p, "john", after=(hash_file,)), shell_arg(hash_file))
@@ -1294,6 +1320,7 @@ def ffuf():
                          "" if _FFUF_FILTER_RE.search(args) else "-ac")
         else:
             url = urlunsplit((parts.scheme, "FUZZ." + parts.netloc, parts.path, parts.query, ""))
+    _need_file(wordlist, "wordlist")
     command = _cmd(f"ffuf -u {shell_arg(url)} -w {shell_arg(wordlist)} -json -noninteractive", extra,
                    _extra(p, "ffuf"))
     return run_tool(p, command, "ffuf", url, _scan_id(p))
@@ -1305,7 +1332,7 @@ def feroxbuster():
     url = p.get("url", "")
     if not url:
         return _bad("URL parameter is required")
-    wordlist = p.get("wordlist") or DEFAULT_WORDLIST
+    wordlist = _need_file(p.get("wordlist") or DEFAULT_WORDLIST, "wordlist")
     # --no-state: no resume files in the working dir; -q: no progress bars
     command = _cmd(f"feroxbuster -u {shell_arg(url)} -w {shell_arg(wordlist)} --no-state -q",
                    "-k" if url.lower().startswith("https") else "", _extra(p, "feroxbuster"))
@@ -2123,6 +2150,9 @@ def start_recon_workflow():
     opts, err = recon.normalize_options(body)
     if err:
         return _bad(err)
+    for i, step in enumerate(opts["steps"], start=1):
+        if step.get("wordlist") and not file_exists(step["wordlist"]):
+            return _bad(f"Adım {i} ({step['tool']}): wordlist sunucuda yok: {step['wordlist']}")
     if len(active_workflows) >= MAX_CONCURRENT_WORKFLOWS:
         return jsonify({"error": f"Aynı anda en fazla {MAX_CONCURRENT_WORKFLOWS} recon akışı "
                                  f"çalışabilir — birinin bitmesini bekleyin veya iptal edin"}), 429

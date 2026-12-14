@@ -997,7 +997,7 @@
               ['/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt', 'raft-medium-dirs'],
               ['/usr/share/seclists/Discovery/Web-Content/common.txt', 'seclists common']],
         pass: [['/usr/share/wordlists/rockyou.txt', 'rockyou'],
-               ['/usr/share/wordlists/fasttrack.txt', 'fasttrack'],
+               ['/usr/share/seclists/Passwords/Common-Credentials/500-worst-passwords.txt', '500-worst'],
                ['/usr/share/john/password.lst', 'john password.lst'],
                ['/usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt', '10k-most-common'],
                ['/usr/share/seclists/Passwords/Leaked-Databases/rockyou-75.txt', 'rockyou-75']],
@@ -1656,6 +1656,7 @@
         setIndeterminate();
         switchTab('live');
         consoleEl().innerHTML = ''; lineCount = 0;
+        resetFindings();
         runningCtx = { tool, target, started: new Date() };
         setCtx({ tool, target, status: 'running', meta: 'Başladı: ' + runningCtx.started.toLocaleTimeString('tr-TR') });
         setLiveRunning(true);
@@ -1720,6 +1721,7 @@
             appendLine(`✕ Başarısız — çıkış kodu ${s.return_code}`, 'err');
             setStatus(`Tarama başarısız (kod: ${s.return_code})`, 'error');
         }
+        loadScanFindings(s.history_id);
         finishScan(s.status === 'completed' || s.status === 'timeout');
     }
 
@@ -2270,6 +2272,21 @@
             <div class="top"><span class="t">${esc(it.title)}</span>${src ? `<span class="src">${esc(src)}</span>` : ''}
                 <span class="sp"></span><span class="sev ${sev}">${SEV_LABEL[it.severity] || sev}</span>${more ? '<span class="chev">▼</span>' : ''}</div>
             ${more}</div>`;
+    }
+
+    // A new scan starts: drop the previous scan's findings and count
+    function resetFindings() {
+        findingsData = null; findingsFilter = null;
+        document.getElementById('cnt-findings').textContent = '';
+        document.getElementById('findings').innerHTML =
+            '<div class="empty-state">Tarama bitince bulgular burada görünecek.</div>';
+    }
+
+    // Findings of a finished live scan (the live tab stays in front)
+    function loadScanFindings(historyId) {
+        if (!historyId) return;
+        fetch(`${API}/api/history/${historyId}/findings`).then(r => r.json())
+            .then(f => { findingsFilter = null; renderFindings(f); }).catch(() => {});
     }
 
     function renderFindings(f) {
