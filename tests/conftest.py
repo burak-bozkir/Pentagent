@@ -47,6 +47,12 @@ def _no_tool_checks(monkeypatch):
                         lambda force_refresh=False: status)
 
 
+@pytest.fixture(autouse=True)
+def _wordlists_exist(monkeypatch):
+    """No Kali wordlists on a test machine: every input file "exists"."""
+    monkeypatch.setattr(kali_server, "file_exists", lambda path: True)
+
+
 @pytest.fixture()
 def fake_exec(monkeypatch):
     """Replace process execution. Set `fake_exec.stdout` before the request;

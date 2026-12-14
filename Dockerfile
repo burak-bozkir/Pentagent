@@ -13,10 +13,23 @@ RUN apt-get update \
         python3 python3-venv ca-certificates curl fonts-dejavu-core libcap2-bin \
         nmap gobuster dirb nikto sqlmap enum4linux wpscan hydra john wordlists \
         nuclei ffuf feroxbuster smbmap subfinder rustscan \
-        seclists \
+        seclists dnsmap \
     && if [ -f /usr/share/wordlists/rockyou.txt.gz ]; then \
         gunzip /usr/share/wordlists/rockyou.txt.gz; fi \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Kali's usual wordlist paths (/usr/share/wordlists/...), which writeups and the
+# dashboard use. The "wordlists" package links them only for packages that are
+# already installed, so run its link step again now that everything is in.
+# The dirbuster lists come from seclists (same files) instead of the dirbuster
+# package, which would pull in a whole Java runtime.
+RUN sh /var/lib/dpkg/info/wordlists.postinst configure \
+    && mkdir -p /usr/share/wordlists/dirbuster \
+    && for f in /usr/share/seclists/Discovery/Web-Content/DirBuster-2007_*.txt; do \
+        ln -sf "$f" "/usr/share/wordlists/dirbuster/$(basename "$f" | sed 's/^DirBuster-2007_//')"; \
+    done \
+    && test -r /usr/share/wordlists/dirbuster/directory-list-2.3-medium.txt \
+    && test -r /usr/share/wordlists/dnsmap.txt
 
 # The server runs as this unprivileged user, not root. nmap gets only the
 # raw-socket capability it needs for SYN / OS scans (NMAP_PRIVILEGED tells it

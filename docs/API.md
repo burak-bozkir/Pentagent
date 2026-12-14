@@ -52,6 +52,11 @@ subfinder; john `--pot`, `--session`; smbmap `--upload`, `--download`. The full 
 
 At most `MAX_CONCURRENT_SCANS` (default 5) single-tool scans run at once; more return **429**.
 
+Input files (`wordlist`, john `hash_file`, hydra `username_file` / `password_file`, and the
+wordlist of every recon step) must exist on the server, otherwise the request is a **400**
+(`wordlist not found on the server: <path>`) and nothing runs. Some tools (feroxbuster) exit
+with code 0 when they can't open the wordlist, so without this check the scan looked completed.
+
 Default timeouts per tool (override with env `TIMEOUT_<TOOL>`, e.g. `TIMEOUT_GOBUSTER=3600`):
 
 | Tool | Default (s) |

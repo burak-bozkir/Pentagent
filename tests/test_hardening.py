@@ -185,3 +185,34 @@ def test_pdf_report_endpoint_with_xss_output(client, fake_exec, server):
     r = client.get(f"/api/history/{data['history_id']}/report")
     assert r.status_code == 200
     assert r.data.startswith(b"%PDF")
+
+
+# --------------------------------------------------------------------------- missing input files
+@pytest.mark.parametrize("tool, body", [
+    ("feroxbuster", {"url": "http://10.0.0.5", "wordlist": "/nope/list.txt"}),
+    ("gobuster", {"url": "http://10.0.0.5"}),
+    ("dirb", {"url": "http://10.0.0.5"}),
+    ("ffuf", {"url": "http://10.0.0.5"}),
+    ("john", {"hash_file": "/tmp/h.txt"}),
+    ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password_file": "/nope"}),
+])
+def test_missing_input_file_is_400(client, fake_exec, server, monkeypatch, tool, body):
+    monkeypatch.setattr(server, "file_exists", lambda path: False)
+    r = client.post(f"/api/tools/{tool}", json=body)
+    assert r.status_code == 400
+    assert "not found on the server" in r.get_json()["error"]
+    assert fake_exec.commands == []
+
+
+def test_hydra_with_inline_credentials_needs_no_file(client, fake_exec, server, monkeypatch):
+    monkeypatch.setattr(server, "file_exists", lambda path: False)
+    r = client.post("/api/tools/hydra", json={"target": "10.0.0.5", "service": "ssh",
+                                              "username": "a", "password": "b"})
+    assert r.status_code == 200
+
+
+def test_recon_missing_wordlist_is_400(client, fake_exec, server, monkeypatch):
+    monkeypatch.setattr(server, "file_exists", lambda path: False)
+    r = client.post("/api/workflows/recon", json={"target": "10.0.0.5", "steps": ["nmap", "gobuster"]})
+    assert r.status_code == 400
+    assert "wordlist" in r.get_json()["error"]

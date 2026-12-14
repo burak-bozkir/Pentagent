@@ -24,6 +24,8 @@ logging.disable(logging.CRITICAL)
 import kali_server  # noqa: E402
 from flask import jsonify  # noqa: E402
 
+kali_server.file_exists = lambda path: True   # no Kali wordlists on a test machine
+
 captured = {}
 
 
