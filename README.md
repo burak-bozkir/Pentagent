@@ -117,6 +117,8 @@ KALI_BIND=0.0.0.0 docker compose up -d --build
 
 If Docker runs in the Kali VM and Claude Desktop on Windows, start it with `KALI_BIND=0.0.0.0` and use the normal config from [MCP Integration](#-mcp-integration-claude-desktop) with `--server http://<vm-ip>:5001`.
 
+**Wordlists.** The image has `rockyou.txt`, the dirb lists, seclists and the usual Kali paths such as `/usr/share/wordlists/dirbuster/directory-list-2.3-medium.txt` (linked to the same files in seclists).
+
 **Network notes.** The server runs as an unprivileged `pentagent` user, not root. nmap gets only the `NET_RAW` capability, so SYN and OS scans still work. Scans go out through Docker's NAT, which is fine for most targets. To scan from the host's own network interface (e.g. a lab subnet only the host sees), uncomment `network_mode: host` in `docker-compose.yml` and remove `ports:` (Linux only).
 
 ## ⚙️ Configuration
@@ -185,7 +187,7 @@ pentagent/
 
 ## 🤖 MCP Integration (Claude Desktop)
 
-`src/backend/mcp_server.py` is a stdio MCP server that exposes each tool as an MCP tool (`nmap_scan`, `rustscan_scan`, `gobuster_scan`, `ffuf_fuzz`, `feroxbuster_scan`, `nuclei_scan`, `smbmap_scan`, `subfinder_enum`, `sqlmap_scan`, `hydra_attack`, …), plus the chained workflow tools `recon_workflow`, `recon_status` and `recon_cancel`. Every scan tool takes an optional `timeout`. If a scan outlasts one MCP request (~5 min), the tool returns `status: "running"` with a `scan_id` while the scan keeps going on Kali. The agent then calls `scan_status(scan_id, wait=…)` for the output and parsed findings, or `scan_cancel(scan_id)`. With `recon_workflow` an agent runs a full first-pass recon of a host in one call (optionally with its own ordered `steps`, e.g. `"rustscan,nmap,feroxbuster,nuclei"`). It gets back a compact result (open ports, web targets, per-step status, top findings) instead of raw tool output. It does **not** run the tools itself — it forwards them over HTTP to the REST API (`kali_server.py`). Two processes cooperate:
+`src/backend/mcp_server.py` is a stdio MCP server that exposes each tool as an MCP tool (`nmap_scan`, `rustscan_scan`, `gobuster_scan`, `ffuf_fuzz`, `feroxbuster_scan`, `nuclei_scan`, `smbmap_scan`, `subfinder_enum`, `sqlmap_scan`, `hydra_attack`, …), plus the chained workflow tools `recon_workflow`, `recon_status` and `recon_cancel`. Every scan tool takes an optional `timeout`. If a scan is still running after 100 seconds (`--max-wait` / `KALI_MCP_MAX_WAIT`; keep it below your MCP client's tool timeout, which is 140 s for Claude's device bridge), the tool returns `status: "running"` with a `scan_id` while the scan keeps going on Kali. The agent then calls `scan_status(scan_id, wait=…)` for the output and parsed findings, or `scan_cancel(scan_id)`. With `recon_workflow` an agent runs a full first-pass recon of a host in one call (optionally with its own ordered `steps`, e.g. `"rustscan,nmap,feroxbuster,nuclei"`). It gets back a compact result (open ports, web targets, per-step status, top findings) instead of raw tool output. It does **not** run the tools itself — it forwards them over HTTP to the REST API (`kali_server.py`). Two processes cooperate:
 
 1. **On Kali** — run the API server, bound so the VM is reachable:
    ```bash

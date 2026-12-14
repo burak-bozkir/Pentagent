@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_KALI_SERVER = os.environ.get("KALI_API_SERVER", "http://localhost:5001")  # change to your linux IP
 DEFAULT_REQUEST_TIMEOUT = 300  # 5 minutes default timeout for API requests
+# Longest a tool call waits for a scan before answering "still running" with
+# its scan_id. MCP clients drop a call that takes too long (Claude's device
+# bridge gives up after 140 s), so stay well below that. The scan itself keeps
+# running on the server; scan_status(scan_id) picks it up later.
+DEFAULT_MAX_WAIT = int(os.environ.get("KALI_MCP_MAX_WAIT", 100))
 # Expose the execute_command tool only when asked (the server must also allow it)
 DEFAULT_ENABLE_COMMAND = os.environ.get("KALI_ENABLE_COMMAND", "0").strip().lower() in ("1", "true", "yes", "y", "on")
 
@@ -31,9 +36,11 @@ DEFAULT_ENABLE_COMMAND = os.environ.get("KALI_ENABLE_COMMAND", "0").strip().lowe
 class KaliToolsClient:
     """HTTP client for the Kali Tools API server."""
 
-    def __init__(self, server_url: str, timeout: int = DEFAULT_REQUEST_TIMEOUT):
+    def __init__(self, server_url: str, timeout: int = DEFAULT_REQUEST_TIMEOUT,
+                 max_wait: int = DEFAULT_MAX_WAIT):
         self.server_url = server_url.rstrip("/")
         self.timeout = timeout
+        self.max_wait = max(10, min(max_wait, timeout - 15))
         logger.info(f"Initialized Kali Tools Client connecting to {server_url}")
 
     def _request(self, method: str, endpoint: str, **kwargs) -> Dict[str, Any]:
@@ -74,7 +81,7 @@ class KaliToolsClient:
     # ---- long-running scans -------------------------------------------
     # Scans can take far longer than one MCP/HTTP request may stay open
     # (gobuster/nikto default to 30 min on the server). So tools start the scan
-    # with "async": true, wait up to `self.timeout - 15` seconds, and if it is
+    # with "async": true, wait up to `self.max_wait` seconds, and if it is
     # still running return its scan_id — the scan keeps running on Kali and
     # the agent fetches the result later with scan_status(scan_id).
     FINAL_STATUSES = ("completed", "failed", "timeout", "cancelled")
@@ -87,7 +94,7 @@ class KaliToolsClient:
         started = self.safe_post(endpoint, body)
         if "error" in started or not started.get("scan_id") or not started.get("async"):
             return started      # validation error, or an old server that answered synchronously
-        return self.wait_scan(started["scan_id"], max(30, self.timeout - 15))
+        return self.wait_scan(started["scan_id"], self.max_wait)
 
     def wait_scan(self, scan_id: str, budget: float) -> Dict[str, Any]:
         t0 = time.time()
@@ -104,8 +111,9 @@ class KaliToolsClient:
                     "command": snap.get("command"), "elapsed": snap.get("elapsed"),
                     "timeout": snap.get("timeout"), "progress": snap.get("progress"),
                     "message": (f"Still running on the Kali server (server-side timeout "
-                                f"{snap.get('timeout')}s). Call scan_status('{scan_id}') later "
-                                f"to get the output; scan_cancel('{scan_id}') stops it."),
+                                f"{snap.get('timeout')}s). Call scan_status('{scan_id}', wait=90) "
+                                f"to wait for the output (repeat while it is running); "
+                                f"scan_cancel('{scan_id}') stops it. Don't start the scan again."),
                 }
             time.sleep(min(1 if waited < 10 else 3, max(0.2, budget - waited)))
 
@@ -392,13 +400,14 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
 
         Args:
             scan_id: The scan_id returned by the tool
-            wait: Seconds to wait for it to finish before answering (0 = answer now)
+            wait: Seconds to wait for it to finish before answering (0 = answer now;
+                capped at the client's max wait, 100 s by default)
 
         Returns:
             While running: elapsed time, timeout and progress (gobuster reports %).
             When finished: status, stdout/stderr and parsed findings.
         """
-        budget = min(max(0, wait), max(30, kali_client.timeout - 15))
+        budget = min(max(0, wait), kali_client.max_wait)
         if budget:
             return kali_client.wait_scan(scan_id, budget)
         snap = kali_client.safe_get(f"api/scans/{scan_id}", {"lines": 0})
@@ -482,7 +491,8 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
                 skipped when the target is an IP. nmap uses "-sV " + nmap_args;
                 gobuster/dirb/ffuf/feroxbuster use wordlist.
             wait: If True, block until the workflow finishes (or max_wait passes)
-            max_wait: Seconds to wait when wait=True (0 = client timeout minus a margin)
+            max_wait: Seconds to wait when wait=True (0 or more than the client's max
+                wait, 100 s by default, = that max wait)
 
         Returns:
             Compact result: status, open ports, web targets, per-step summary and
@@ -515,7 +525,7 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
             return {"workflow_id": wf_id, "status": "running",
                     "message": "Workflow started. Poll with recon_status(workflow_id)."}
 
-        budget = max_wait if max_wait > 0 else max(30, kali_client.timeout - 15)
+        budget = min(max_wait, kali_client.max_wait) if max_wait > 0 else kali_client.max_wait
         deadline = time.time() + budget
         wf = started.get("workflow", {})
         while time.time() < deadline:
@@ -585,6 +595,10 @@ def parse_args():
                         help=f"Kali API server URL (default: {DEFAULT_KALI_SERVER})")
     parser.add_argument("--timeout", type=int, default=DEFAULT_REQUEST_TIMEOUT,
                         help=f"Request timeout in seconds (default: {DEFAULT_REQUEST_TIMEOUT})")
+    parser.add_argument("--max-wait", type=int, default=DEFAULT_MAX_WAIT,
+                        help="Seconds a tool call waits for a scan before returning its scan_id "
+                             f"(default: {DEFAULT_MAX_WAIT}; keep it below the MCP client's tool "
+                             "timeout, e.g. 140 s for Claude's device bridge)")
     parser.add_argument("--enable-command", action="store_true", default=DEFAULT_ENABLE_COMMAND,
                         help="Expose the execute_command tool (server needs KALI_ENABLE_COMMAND=1 too)")
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
@@ -596,7 +610,7 @@ def main():
     if args.debug:
         logger.setLevel(logging.DEBUG)
 
-    kali_client = KaliToolsClient(args.server, args.timeout)
+    kali_client = KaliToolsClient(args.server, args.timeout, args.max_wait)
     health = kali_client.check_health()
     if "error" in health:
         logger.warning(f"Unable to connect to Kali API server at {args.server}: {health['error']}")

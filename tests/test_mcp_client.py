@@ -1,0 +1,36 @@
+"""
+MCP client waits: a tool call must answer before the MCP client gives up
+(Claude's device bridge drops a call after 140 s), returning the scan_id of a
+scan that is still running instead of hanging.
+"""
+import pytest
+
+mcp_server = pytest.importorskip("mcp_server")
+KaliToolsClient = mcp_server.KaliToolsClient
+
+
+def test_default_wait_stays_below_bridge_limit():
+    assert KaliToolsClient("http://x").max_wait <= 120
+
+
+def test_max_wait_never_exceeds_request_timeout():
+    assert KaliToolsClient("http://x", timeout=300, max_wait=999).max_wait == 285
+    assert KaliToolsClient("http://x", timeout=60, max_wait=100).max_wait == 45
+
+
+def test_run_scan_waits_max_wait(monkeypatch):
+    client = KaliToolsClient("http://x", max_wait=42)
+    monkeypatch.setattr(client, "safe_post", lambda ep, body: {"async": True, "scan_id": "s1"})
+    seen = {}
+    monkeypatch.setattr(client, "wait_scan", lambda sid, budget: seen.update(sid=sid, budget=budget))
+    client.run_scan("api/tools/nikto", {"target": "10.0.0.5"})
+    assert seen == {"sid": "s1", "budget": 42}
+
+
+def test_still_running_returns_scan_id(monkeypatch):
+    client = KaliToolsClient("http://x")
+    monkeypatch.setattr(client, "safe_get", lambda ep, params=None: {
+        "status": "running", "command": "nikto -h 10.0.0.5", "elapsed": 5, "timeout": 1800})
+    out = client.wait_scan("s1", budget=0)
+    assert out["status"] == "running" and out["scan_id"] == "s1"
+    assert "scan_status('s1'" in out["message"]
