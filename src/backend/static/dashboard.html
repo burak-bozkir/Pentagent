@@ -2526,6 +2526,7 @@
             document.getElementById('sec-checks').innerHTML =
                 chk(!h.command_endpoint_enabled, '/api/command', h.command_endpoint_enabled ? 'açık · KALI_ENABLE_COMMAND' : 'kapalı · 403') +
                 chk(local, 'Erişim', local ? 'yalnız localhost' : 'ağ üzerinden · lab ağı') +
+                chk(!!h.allowed_file_dirs, 'Girdi dosyaları', h.allowed_file_dirs ? esc(h.allowed_file_dirs.join(', ')) : 'her yol · ALLOWED_FILE_DIRS=*') +
                 chk(false, 'API kimlik doğrulama', 'yok · yalnız lab');
         }).catch(() => {
             const pill = document.getElementById('srv-pill');

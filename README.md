@@ -33,7 +33,7 @@ Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, ni
 - **Modern UI** — a sidebar app with eight pages (overview with quick launch and live console, new scan, recon flow builder, history with a detail panel, templates, scheduled scans, PDF reports, tools/server status), a light/dark theme and Turkish labels. Both the quick launch and the scan page show the exact command before it runs, suggest common parameters per tool and offer five popular wordlists for gobuster, dirb, ffuf, feroxbuster and john. ffuf has a mode switch (directories, vhost, subdomain) with subdomain wordlists for the name modes.
 - **MCP integration** — the same tools are exposed to AI agents (e.g. Claude Desktop) via the Model Context Protocol.
 - **Per-tool scan history** — every scan is stored in SQLite, searchable and re-openable.
-- **Safer defaults** — CORS is off (other websites can't call the API from your browser), the Flask `SECRET_KEY` is never a public default, and the arbitrary-command endpoint (`/api/command` / MCP `execute_command`) is disabled unless you turn it on.
+- **Safer defaults** — CORS is off (other websites can't call the API from your browser), the Flask `SECRET_KEY` is never a public default, tools only read input files from allowed folders (`/usr/share`, `/data`, `ALLOWED_FILE_DIRS`), and the arbitrary-command endpoint (`/api/command` / MCP `execute_command`) is disabled unless you turn it on.
 
 ## 🧰 Supported Tools
 
@@ -140,6 +140,7 @@ Set via environment variables (see [`.env.example`](.env.example)):
 | `SCHEDULER_ENABLED` | `1` | `0` stops scheduled scans from running on their own ("run now" still works) |
 | `SCHEDULER_TICK` | `30` | Seconds between checks for due scheduled scans |
 | `TZ` | *(system)* | Time zone of the schedule times, e.g. `Europe/Istanbul` (Docker containers default to UTC) |
+| `ALLOWED_FILE_DIRS` | *(empty)* | Extra folders tools may read input files from (wordlists, hash and user lists). `/usr/share` and `/data` always work; other paths get `400`. `*` turns the check off |
 | `TOOL_STATUS_CACHE_TTL` | `60` | Tool-availability cache lifetime (s) |
 | `KALI_ENABLE_COMMAND` | `0` | `1` enables `/api/command` (any shell command). Off by default |
 | `CORS_ORIGINS` | *(empty = off)* | Comma-separated origins allowed to call the API from a browser |

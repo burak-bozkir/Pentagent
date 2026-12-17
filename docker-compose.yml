@@ -27,6 +27,8 @@ services:
       MAX_CONCURRENT_SCANS: ${MAX_CONCURRENT_SCANS:-5}
       # Extra host names allowed in the Host header (IPs and localhost always work)
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      # Extra folders tools may read input files from (/usr/share and /data always work)
+      ALLOWED_FILE_DIRS: ${ALLOWED_FILE_DIRS:-}
       # Scheduled scans use this zone for their times (e.g. Europe/Istanbul)
       TZ: ${TZ:-UTC}
       SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-1}

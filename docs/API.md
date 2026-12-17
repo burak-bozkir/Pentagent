@@ -58,6 +58,18 @@ wordlist of every recon step) must exist on the server, otherwise the request is
 (`wordlist not found on the server: <path>`) and nothing runs. Some tools (feroxbuster) exit
 with code 0 when they can't open the wordlist, so without this check the scan looked completed.
 
+Every file a tool reads has to be an absolute path inside an **allowed folder**: `/usr/share`
+(the system wordlists: `wordlists`, `seclists`, `dirb`, `john` ...) and `/data` (the Docker
+volume), plus the folders in `ALLOWED_FILE_DIRS` (comma separated; `*` turns the check off).
+Symlinks and `../` are resolved first. This covers the fields above and files given through
+flags in `additional_args` or recon step args: nmap `-iL` / `--excludefile`, gobuster / ffuf /
+feroxbuster `-w`, hydra `-L` / `-P` / `-C` / `-M`, sqlmap `-r` / `-m` / `-l`, nuclei `-l` / `-r`,
+subfinder `-dL`, smbmap `--host-file`, wpscan `--passwords` / `--usernames` and rustscan `-a` when
+the value is a path, and every bare word in john's arguments (john reads them as hash files).
+Anything else is a **400** (`... is outside the folders the server may read`), so a request
+can't make a tool print `/etc/shadow` or a private key. John's options are matched the way john
+reads them (abbreviated, one or two dashes, `=` or `:`), so `--po:/tmp/x` counts as `--pot`.
+
 Default timeouts per tool (override with env `TIMEOUT_<TOOL>`, e.g. `TIMEOUT_GOBUSTER=3600`):
 
 | Tool | Default (s) |
@@ -376,6 +388,8 @@ GET  /api/workflows/<id>/report         # PDF report of the whole workflow
 ---
 
 ## Tools & Health
+
+`GET /health` also returns `allowed_file_dirs` (the folders above; `null` when the check is off).
 
 ```
 GET /health                    # server status, per-tool availability,

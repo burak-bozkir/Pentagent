@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 import os
+import posixpath
 import re
 import secrets
 import shlex
@@ -1136,6 +1137,47 @@ def _guard(tool: str, words: List[str]):
     err = argsafety.check_flags(tool, words)
     if err:
         raise BadRequest(err)
+    # files read through flags (nmap -iL, hydra -P, john's hash files ...)
+    for flag, path in argsafety.file_values(tool, words):
+        _check_path(path, f"{tool} {flag}")
+
+
+# Folders the tools may read input files from. /usr/share holds the system
+# wordlists (wordlists, seclists, dirb, john ...) and package data, nothing
+# private; /data is the Docker volume. Anything else (/etc/shadow, ~/.ssh,
+# the server's own files) is refused while the API has no login.
+_DEFAULT_FILE_DIRS = ("/usr/share", "/data")
+
+
+def _parse_file_dirs(raw: str) -> Optional[List[str]]:
+    """ALLOWED_FILE_DIRS: extra folders, comma separated. "*" turns the check off (None)."""
+    if raw.strip() == "*":
+        return None
+    dirs = list(_DEFAULT_FILE_DIRS) + [d.strip() for d in raw.split(",") if d.strip()]
+    return [posixpath.normpath(d.replace("\\", "/")).rstrip("/") or "/" for d in dirs]
+
+
+ALLOWED_FILE_DIRS = _parse_file_dirs(os.environ.get("ALLOWED_FILE_DIRS", ""))
+
+
+def path_allowed(path: str) -> bool:
+    """True if `path` is an absolute path inside an allowed folder. Symlinks and
+    ../ are resolved first, so /usr/share/../../etc/shadow is outside."""
+    if ALLOWED_FILE_DIRS is None:
+        return True
+    s = str(path or "").strip()
+    if not s.startswith("/"):
+        return False
+    real = os.path.realpath(s) if os.name == "posix" else posixpath.normpath(s)
+    real = real.replace("\\", "/")
+    return any(d == "/" or real == d or real.startswith(d + "/") for d in ALLOWED_FILE_DIRS)
+
+
+def _check_path(path: str, field: str):
+    if not path_allowed(path):
+        raise BadRequest(f"{field}: '{path}' is outside the folders the server may read "
+                         f"({', '.join(ALLOWED_FILE_DIRS or [])}); use an absolute path there, "
+                         "or add a folder with ALLOWED_FILE_DIRS")
 
 
 def _quote_words(words: List[str]) -> str:
@@ -1156,6 +1198,8 @@ def _need_file(path: Any, field: str) -> str:
     s = str(path or "").strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
         s = s[1:-1]
+    if s:
+        _check_path(s, field)
     if s and not file_exists(s):
         raise BadRequest(f"{field} not found on the server: {s}")
     return path
@@ -1464,6 +1508,7 @@ def health_check():
         "total_tools_count": len(tools_status),
         "all_essential_tools_available": available_count >= 4,
         "command_endpoint_enabled": ENABLE_COMMAND_ENDPOINT,
+        "allowed_file_dirs": ALLOWED_FILE_DIRS,     # null = no folder check
     })
 
 
@@ -2224,6 +2269,14 @@ def start_recon_workflow():
     if err:
         return _bad(err)
     for i, step in enumerate(opts["steps"], start=1):
+        files = argsafety.file_values(step["tool"], step["args"].split())
+        if step.get("wordlist"):
+            files.append(("wordlist", step["wordlist"]))
+        for field, path in files:
+            if not path_allowed(path):
+                return _bad(f"Adım {i} ({step['tool']} {field}): '{path}' sunucunun okuyabileceği "
+                            f"klasörlerin dışında ({', '.join(ALLOWED_FILE_DIRS or [])}). "
+                            "Klasör eklemek için ALLOWED_FILE_DIRS")
         if step.get("wordlist") and not file_exists(step["wordlist"]):
             return _bad(f"Adım {i} ({step['tool']}): wordlist sunucuda yok: {step['wordlist']}")
     if body.get("dry_run"):
