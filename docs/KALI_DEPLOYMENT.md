@@ -80,6 +80,28 @@ export DATABASE_PATH=/home/kali/scan_history.db
 python3 src/backend/kali_server.py --port 5001 --ip 0.0.0.0
 ```
 
+Scheduled scans and their run history live in the same database.
+
+## Your own wordlists and hash files
+
+Tools only read input files from `/usr/share` (Kali's wordlists) and `/data`. To use files
+from another folder, e.g. hashes in your home directory, add it before starting the server:
+
+```bash
+export ALLOWED_FILE_DIRS=/home/kali/loot
+```
+
+In Docker, copy them into the volume instead (`docker cp hashes.txt pentagent:/data/`) and
+use `/data/hashes.txt`.
+
+## Scheduled scans
+
+Schedules run from a thread inside the server, so they only run while the server is up
+(a systemd service, below, keeps it up). Their times are the server's local time: check it
+with `timedatectl`, or set `TZ=Europe/Istanbul` (Docker: in `.env`). A schedule missed
+while the server was off runs once when it comes back. `SCHEDULER_ENABLED=0` stops them
+from running on their own.
+
 ## Run as a service (optional)
 
 `/etc/systemd/system/pentagent.service`:
@@ -122,6 +144,7 @@ network access with a firewall (e.g. a VirtualBox host-only network). CORS is of
 
 Free-form parameters (`additional_args`) are quoted word by word, so they can't run shell
 commands, and tool flags that run code or write files (e.g. `nmap -oN`, `sqlmap --eval`) are
-refused. Requests whose `Host` header is a domain name not in `ALLOWED_HOSTS` are refused
+refused. Tools only read input files from `/usr/share`, `/data` and `ALLOWED_FILE_DIRS`, so a
+request can't make them print `/etc/shadow` or a key. Requests whose `Host` header is a domain name not in `ALLOWED_HOSTS` are refused
 (IP addresses and `localhost` always work). With `--debug` on a non-loopback address the
 interactive Werkzeug debugger stays off. Only scan systems you are authorized to test.

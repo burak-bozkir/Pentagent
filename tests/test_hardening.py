@@ -35,7 +35,6 @@ def test_nmap_flag_fields_cannot_inject(client, fake_exec, field, payload):
     ("nikto", {"target": "10.0.0.5"}),
     ("sqlmap", {"url": "http://10.0.0.5/?id=1"}),
     ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password": "b"}),
-    ("john", {"hash_file": "/tmp/h.txt"}),
     ("wpscan", {"url": "http://10.0.0.5"}),
     ("enum4linux", {"target": "10.0.0.5"}),
     ("nuclei", {"url": "http://10.0.0.5"}),
@@ -50,6 +49,14 @@ def test_every_tool_quotes_additional_args(client, fake_exec, tool, body):
     assert r.status_code == 200, r.get_json()
     argv = shlex.split(fake_exec.commands[0])
     assert "-v;" in argv and "touch" in argv        # literal words, not a second command
+
+
+def test_john_quotes_additional_args(client, fake_exec):
+    # every bare word is a hash file for john, so the payload sticks to the flag
+    r = client.post("/api/tools/john", json={"hash_file": "/data/h.txt",
+                                             "additional_args": "--rules;touch$(id)"})
+    assert r.status_code == 200, r.get_json()
+    assert "--rules;touch$(id)" in shlex.split(fake_exec.commands[0])
 
 
 def test_quoted_flag_values_stay_together(client, fake_exec):
@@ -85,7 +92,7 @@ def test_unparseable_args_are_400(client, fake_exec, args):
     ("gobuster", {"url": "http://10.0.0.5"}, "-o /tmp/x"),
     ("nikto", {"target": "10.0.0.5"}, "-OUTPUT /tmp/x"),
     ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password": "b"}, "-o /tmp/x"),
-    ("john", {"hash_file": "/tmp/h.txt"}, "--pot=/tmp/x"),
+    ("john", {"hash_file": "/data/h.txt"}, "--pot=/tmp/x"),
     ("smbmap", {"target": "10.0.0.5"}, "--upload /etc/shadow x"),
 ])
 def test_dangerous_flags_are_rejected(client, fake_exec, tool, body, args):
@@ -189,12 +196,12 @@ def test_pdf_report_endpoint_with_xss_output(client, fake_exec, server):
 
 # --------------------------------------------------------------------------- missing input files
 @pytest.mark.parametrize("tool, body", [
-    ("feroxbuster", {"url": "http://10.0.0.5", "wordlist": "/nope/list.txt"}),
+    ("feroxbuster", {"url": "http://10.0.0.5", "wordlist": "/data/nope/list.txt"}),
     ("gobuster", {"url": "http://10.0.0.5"}),
     ("dirb", {"url": "http://10.0.0.5"}),
     ("ffuf", {"url": "http://10.0.0.5"}),
-    ("john", {"hash_file": "/tmp/h.txt"}),
-    ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password_file": "/nope"}),
+    ("john", {"hash_file": "/data/h.txt"}),
+    ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password_file": "/data/nope"}),
 ])
 def test_missing_input_file_is_400(client, fake_exec, server, monkeypatch, tool, body):
     monkeypatch.setattr(server, "file_exists", lambda path: False)
@@ -216,3 +223,90 @@ def test_recon_missing_wordlist_is_400(client, fake_exec, server, monkeypatch):
     r = client.post("/api/workflows/recon", json={"target": "10.0.0.5", "steps": ["nmap", "gobuster"]})
     assert r.status_code == 400
     assert "wordlist" in r.get_json()["error"]
+
+
+# --------------------------------------------------------------------------- input files: allowed folders
+@pytest.mark.parametrize("tool, body", [
+    ("john", {"hash_file": "/etc/shadow"}),
+    ("john", {"hash_file": "/data/h.txt", "wordlist": "/root/.ssh/id_rsa"}),
+    ("gobuster", {"url": "http://10.0.0.5", "wordlist": "/etc/passwd"}),
+    ("feroxbuster", {"url": "http://10.0.0.5", "wordlist": "/usr/share/../../etc/passwd"}),
+    ("ffuf", {"url": "http://10.0.0.5", "wordlist": "wordlists/common.txt"}),   # relative
+    ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password_file": "/etc/shadow"}),
+])
+def test_input_file_outside_allowed_folders_is_400(client, fake_exec, tool, body):
+    r = client.post(f"/api/tools/{tool}", json=body)
+    assert r.status_code == 400, r.get_json()
+    assert "outside the folders" in r.get_json()["error"]
+    assert fake_exec.commands == []
+
+
+@pytest.mark.parametrize("tool, body, args", [
+    ("nmap", {"target": "10.0.0.5"}, "-iL /etc/passwd"),
+    ("nmap", {"target": "10.0.0.5"}, "--excludefile=/etc/hosts"),
+    ("gobuster", {"url": "http://10.0.0.5"}, "-w /etc/passwd"),
+    ("ffuf", {"url": "http://10.0.0.5"}, "-w /etc/passwd:FUZZ"),
+    ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password": "b"}, "-C /etc/shadow"),
+    ("sqlmap", {"url": "http://10.0.0.5/?id=1"}, "-r /root/req.txt"),
+    ("nuclei", {"url": "http://10.0.0.5"}, "-l /etc/hosts"),
+    ("subfinder", {"domain": "example.com"}, "-dL /etc/hosts"),
+    ("rustscan", {"target": "10.0.0.5"}, "-a /etc/hosts"),
+    ("wpscan", {"url": "http://10.0.0.5"}, "--passwords /etc/shadow"),
+    ("john", {"hash_file": "/data/h.txt"}, "/etc/shadow"),
+    ("john", {"hash_file": "/data/h.txt"}, "--wo:/etc/passwd"),
+    ("nmap", {"target": "10.0.0.5"}, "-iL"),          # would read the target as a file
+])
+def test_file_flags_outside_allowed_folders_are_400(client, fake_exec, tool, body, args):
+    r = client.post(f"/api/tools/{tool}", json={**body, "additional_args": args})
+    assert r.status_code == 400, r.get_json()
+    assert "outside the folders" in r.get_json()["error"]
+    assert fake_exec.commands == []
+
+
+@pytest.mark.parametrize("tool, body, args", [
+    ("gobuster", {"url": "http://10.0.0.5"}, "-w /usr/share/seclists/Discovery/Web-Content/common.txt"),
+    ("ffuf", {"url": "http://10.0.0.5"}, "-w /usr/share/wordlists/dirb/big.txt:FUZZ"),
+    ("hydra", {"target": "10.0.0.5", "service": "ssh", "username": "a", "password": "b"}, "-C /data/combo.txt"),
+    ("rustscan", {"target": "10.0.0.5"}, "-a 10.0.0.6"),     # an address, not a file
+    ("wpscan", {"url": "http://10.0.0.5"}, "-U admin"),
+    ("nikto", {"target": "10.0.0.5"}, "-Tuning 1"),
+    ("john", {"hash_file": "/data/h.txt"}, "--format=raw-md5 --rules"),
+])
+def test_file_flags_inside_allowed_folders_pass(client, fake_exec, tool, body, args):
+    r = client.post(f"/api/tools/{tool}", json={**body, "additional_args": args})
+    assert r.status_code == 200, r.get_json()
+
+
+@pytest.mark.parametrize("args", ["--po:/tmp/x", "-pot=/tmp/x", "--sess=x", "--rest"])
+def test_john_abbreviated_blocked_options(client, fake_exec, args):
+    r = client.post("/api/tools/john", json={"hash_file": "/data/h.txt", "additional_args": args})
+    assert r.status_code == 400 and "not allowed" in r.get_json()["error"]
+
+
+def test_allowed_file_dirs_setting(server, monkeypatch):
+    assert server._parse_file_dirs("") == ["/usr/share", "/data"]
+    assert server._parse_file_dirs("/home/kali/loot/, /opt/lists") == \
+        ["/usr/share", "/data", "/home/kali/loot", "/opt/lists"]
+    assert server._parse_file_dirs("*") is None
+    monkeypatch.setattr(server, "ALLOWED_FILE_DIRS", ["/usr/share", "/data", "/home/kali/loot"])
+    assert server.path_allowed("/home/kali/loot/hash.txt")
+    assert not server.path_allowed("/home/kali/lootbox/hash.txt")
+    assert not server.path_allowed("/home/kali/.ssh/id_rsa")
+    monkeypatch.setattr(server, "ALLOWED_FILE_DIRS", None)
+    assert server.path_allowed("/etc/shadow")
+
+
+def test_recon_file_outside_allowed_folders_is_400(client, fake_exec):
+    r = client.post("/api/workflows/recon", json={"target": "10.0.0.5", "steps": [
+        {"tool": "nmap", "args": "-sV"}, {"tool": "gobuster", "wordlist": "/etc/passwd"}]})
+    assert r.status_code == 400 and "klasörlerin dışında" in r.get_json()["error"]
+    r = client.post("/api/workflows/recon", json={"target": "10.0.0.5", "steps": [
+        {"tool": "nmap", "args": "-sV -iL /etc/hosts"}]})
+    assert r.status_code == 400 and "klasörlerin dışında" in r.get_json()["error"]
+
+
+def test_schedule_with_file_outside_allowed_folders_is_400(client, fake_exec):
+    r = client.post("/api/schedules", json={"name": "x", "kind": "tool", "tool": "john",
+                                            "params": {"hash_file": "/etc/shadow"},
+                                            "schedule": {"type": "daily", "time": "03:00"}})
+    assert r.status_code == 400 and "outside the folders" in r.get_json()["error"]

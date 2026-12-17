@@ -28,11 +28,12 @@ Pentagent turns a set of command-line security tools (nmap, sqlmap, gobuster, ni
 - **Scan templates** — 8 built-in templates plus your own saved configurations, with one-click launch.
 
   <p align="center"><img src="docs/screenshot-templates.png" alt="Templates page: chained recon card and built-in scan templates" width="800"></p>
+- **Scheduled scans with diffing** — save any scan or recon flow to run once later (e.g. in 3 hours, or at a set time) or to repeat every N minutes, daily or weekly (server time). Each run is compared with the previous one: new / closed ports, changed service versions, new / resolved findings. Runs reuse the normal endpoints, so they get the same validation, limits and history. Manage them on the *Zamanlanmış* page or with the MCP `schedule_*` tools.
 - **PDF reports** — per-scan and summary reports with a branded layout, findings section, and full Unicode (Turkish) support.
-- **Modern UI** — a sidebar app with seven pages (overview with quick launch and live console, new scan, recon flow builder, history with a detail panel, templates, PDF reports, tools/server status), a light/dark theme and Turkish labels. Both the quick launch and the scan page show the exact command before it runs, suggest common parameters per tool and offer five popular wordlists for gobuster, dirb, ffuf, feroxbuster and john. ffuf has a mode switch (directories, vhost, subdomain) with subdomain wordlists for the name modes.
+- **Modern UI** — a sidebar app with eight pages (overview with quick launch and live console, new scan, recon flow builder, history with a detail panel, templates, scheduled scans, PDF reports, tools/server status), a light/dark theme and Turkish labels. Both the quick launch and the scan page show the exact command before it runs, suggest common parameters per tool and offer five popular wordlists for gobuster, dirb, ffuf, feroxbuster and john. ffuf has a mode switch (directories, vhost, subdomain) with subdomain wordlists for the name modes.
 - **MCP integration** — the same tools are exposed to AI agents (e.g. Claude Desktop) via the Model Context Protocol.
 - **Per-tool scan history** — every scan is stored in SQLite, searchable and re-openable.
-- **Safer defaults** — CORS is off (other websites can't call the API from your browser), the Flask `SECRET_KEY` is never a public default, and the arbitrary-command endpoint (`/api/command` / MCP `execute_command`) is disabled unless you turn it on.
+- **Safer defaults** — CORS is off (other websites can't call the API from your browser), the Flask `SECRET_KEY` is never a public default, tools only read input files from allowed folders (`/usr/share`, `/data`, `ALLOWED_FILE_DIRS`), and the arbitrary-command endpoint (`/api/command` / MCP `execute_command`) is disabled unless you turn it on.
 
 ## 🧰 Supported Tools
 
@@ -136,6 +137,10 @@ Set via environment variables (see [`.env.example`](.env.example)):
 | `MAX_CONCURRENT_WORKFLOWS` | `2` | Recon workflows allowed to run at the same time |
 | `MAX_CONCURRENT_SCANS` | `5` | Single-tool scans allowed to run at the same time (more get `429`) |
 | `ALLOWED_HOSTS` | *(empty)* | Extra host names accepted in the `Host` header. IPs and `localhost` always work; others get `403` (DNS-rebinding guard). `*` turns the check off |
+| `SCHEDULER_ENABLED` | `1` | `0` stops scheduled scans from running on their own ("run now" still works) |
+| `SCHEDULER_TICK` | `30` | Seconds between checks for due scheduled scans |
+| `TZ` | *(system)* | Time zone of the schedule times, e.g. `Europe/Istanbul` (Docker containers default to UTC) |
+| `ALLOWED_FILE_DIRS` | *(empty)* | Extra folders tools may read input files from (wordlists, hash and user lists). `/usr/share` and `/data` always work; other paths get `400`. `*` turns the check off |
 | `TOOL_STATUS_CACHE_TTL` | `60` | Tool-availability cache lifetime (s) |
 | `KALI_ENABLE_COMMAND` | `0` | `1` enables `/api/command` (any shell command). Off by default |
 | `CORS_ORIGINS` | *(empty = off)* | Comma-separated origins allowed to call the API from a browser |
@@ -187,7 +192,7 @@ pentagent/
 
 ## 🤖 MCP Integration (Claude Desktop)
 
-`src/backend/mcp_server.py` is a stdio MCP server that exposes each tool as an MCP tool (`nmap_scan`, `rustscan_scan`, `gobuster_scan`, `ffuf_fuzz`, `feroxbuster_scan`, `nuclei_scan`, `smbmap_scan`, `subfinder_enum`, `sqlmap_scan`, `hydra_attack`, …), plus the chained workflow tools `recon_workflow`, `recon_status` and `recon_cancel`. Every scan tool takes an optional `timeout`. If a scan is still running after 100 seconds (`--max-wait` / `KALI_MCP_MAX_WAIT`; keep it below your MCP client's tool timeout, which is 140 s for Claude's device bridge), the tool returns `status: "running"` with a `scan_id` while the scan keeps going on Kali. The agent then calls `scan_status(scan_id, wait=…)` for the output and parsed findings, or `scan_cancel(scan_id)`. With `recon_workflow` an agent runs a full first-pass recon of a host in one call (optionally with its own ordered `steps`, e.g. `"rustscan,nmap,feroxbuster,nuclei"`). It gets back a compact result (open ports, web targets, per-step status, top findings) instead of raw tool output. It does **not** run the tools itself — it forwards them over HTTP to the REST API (`kali_server.py`). Two processes cooperate:
+`src/backend/mcp_server.py` is a stdio MCP server that exposes each tool as an MCP tool (`nmap_scan`, `rustscan_scan`, `gobuster_scan`, `ffuf_fuzz`, `feroxbuster_scan`, `nuclei_scan`, `smbmap_scan`, `subfinder_enum`, `sqlmap_scan`, `hydra_attack`, …), plus the chained workflow tools `recon_workflow`, `recon_status` and `recon_cancel`, and the scheduled-scan tools `schedule_create`, `schedule_list`, `schedule_status` (runs with their diff), `schedule_run` and `schedule_delete`. Every scan tool takes an optional `timeout`. If a scan is still running after 100 seconds (`--max-wait` / `KALI_MCP_MAX_WAIT`; keep it below your MCP client's tool timeout, which is 140 s for Claude's device bridge), the tool returns `status: "running"` with a `scan_id` while the scan keeps going on Kali. The agent then calls `scan_status(scan_id, wait=…)` for the output and parsed findings, or `scan_cancel(scan_id)`. With `recon_workflow` an agent runs a full first-pass recon of a host in one call (optionally with its own ordered `steps`, e.g. `"rustscan,nmap,feroxbuster,nuclei"`). It gets back a compact result (open ports, web targets, per-step status, top findings) instead of raw tool output. It does **not** run the tools itself — it forwards them over HTTP to the REST API (`kali_server.py`). Two processes cooperate:
 
 1. **On Kali** — run the API server, bound so the VM is reachable:
    ```bash
@@ -245,12 +250,12 @@ Developed and tested on **Kali Linux (rolling)** with **Python 3.11+**.
 Pentagent is under active development. Planned next:
 
 - **User management & RBAC** — authentication and role-based access to scans and reports.
-- **Scheduled scans** — cron-style recurring scans with result diffing.
 - **Alerting** — notify on new high-risk findings (webhook / email / Discord).
 - **More tools and integrations** — new scanners as flow steps and MCP tools.
 
 Done so far:
 
+- ~~**Scheduled scans**~~ — interval / daily / weekly scans with run-to-run diffing.
 - ~~**Docker**~~ — `docker compose up` (see [Docker](#-docker-one-command)).
 - ~~**Chained recon workflow**~~ — custom ordered flows with a visual builder.
 - ~~**Dashboard redesign**~~ — sidebar app, command preview, parameter and wordlist suggestions.
