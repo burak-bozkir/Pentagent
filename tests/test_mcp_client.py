@@ -34,3 +34,29 @@ def test_still_running_returns_scan_id(monkeypatch):
     out = client.wait_scan("s1", budget=0)
     assert out["status"] == "running" and out["scan_id"] == "s1"
     assert "scan_status('s1'" in out["message"]
+
+
+def test_schedule_tools_are_registered():
+    import asyncio
+    mcp = mcp_server.setup_mcp_server(KaliToolsClient("http://x"))
+    names = {t.name for t in asyncio.run(mcp.list_tools())}
+    assert {"schedule_create", "schedule_list", "schedule_status",
+            "schedule_run", "schedule_delete"} <= names
+
+
+def test_schedule_create_builds_the_request(monkeypatch):
+    import asyncio
+    client = KaliToolsClient("http://x")
+    sent = {}
+    monkeypatch.setattr(client, "safe_post", lambda ep, body: sent.update(ep=ep, body=body) or {"success": True})
+    mcp = mcp_server.setup_mcp_server(client)
+    asyncio.run(mcp.call_tool("schedule_create", {"name": "n", "tool": "recon", "schedule_type": "weekly",
+                                                  "time_of_day": "04:30", "weekday": 2,
+                                                  "params": {"target": "10.0.0.5", "steps": ["nmap"]}}))
+    assert sent["ep"] == "api/schedules"
+    assert sent["body"]["kind"] == "recon" and "tool" not in sent["body"]
+    assert sent["body"]["schedule"] == {"type": "weekly", "time": "04:30", "day": 2}
+    asyncio.run(mcp.call_tool("schedule_create", {"name": "n", "tool": "nmap", "schedule_type": "once",
+                                                  "minutes": 180, "params": {"target": "10.0.0.5"}}))
+    assert sent["body"]["schedule"] == {"type": "once", "in_minutes": 180}
+    assert sent["body"]["tool"] == "nmap"

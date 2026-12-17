@@ -36,6 +36,7 @@ A successful **scan** response has this shape:
 | `scan_id` | ID for the live WebSocket room and `/api/scans/<id>` (a UUID is generated if omitted). Send a random UUID: anyone who knows the ID can read the live output. 8-80 letters, digits, `-`, `_`; an ID already in use is a `400` |
 | `timeout` | Max run time in seconds (10 – `MAX_COMMAND_TIMEOUT`). Omitted = the tool's default (table below) |
 | `async` | `true` → respond **202** at once and run in the background. Poll `GET /api/scans/<scan_id>`. Without it the request blocks until the scan ends (old behaviour) |
+| `dry_run` | `true` → only validate the request: `200 { success, dry_run, command, timeout }`, nothing runs. `POST /api/workflows/recon` accepts it too (`200 { success, dry_run, options }`) |
 
 **`additional_args` (and nmap's `scan_type`)** are split into words like a shell would
 (quotes group words, e.g. `-H "Cookie: a=b"`), and every word is passed to the tool as one
@@ -444,6 +445,64 @@ GET    /api/templates/<id>        # read
 PUT    /api/templates/<id>        # update (user templates only)
 DELETE /api/templates/<id>        # delete (user templates only)
 ```
+
+---
+
+## Scheduled Scans
+
+A schedule repeats one scan request on its own: a single tool (`kind: "tool"`, `params` = the
+body of `POST /api/tools/<tool>`) or a recon flow (`kind: "recon"`, `params` = the body of
+`POST /api/workflows/recon`). The request is checked with a dry run when it is saved, and each
+run goes through the same endpoint, so validation, quoting, flag checks, limits and history are
+the same as for a scan started by hand. `async`, `scan_id`, `workflow_id` and `dry_run` are
+dropped from `params`.
+
+```
+GET    /api/schedules                 # list, with each schedule's last run
+POST   /api/schedules                 # create  { name, kind, tool?, params, schedule, enabled? } → 201
+GET    /api/schedules/<id>?runs=20    # schedule + latest runs (max 50) with their diff
+PUT    /api/schedules/<id>            # update any of { name, tool, params, schedule, enabled }
+DELETE /api/schedules/<id>            # delete the schedule and its runs (scan history stays)
+POST   /api/schedules/<id>/run        # run now → 202 { run_id }; 409 if it is already running
+```
+
+`schedule` (times are the server's local time; set `TZ` in Docker):
+
+```json
+{ "type": "once",   "in_minutes": 180 }         // one run, 3 hours from now
+{ "type": "once",   "at": "2026-12-14T18:30" }  // one run at that time (an ISO offset is converted)
+{ "type": "interval", "minutes": 360 }          // 10 – 43200
+{ "type": "daily",  "time": "03:00" }
+{ "type": "weekly", "day": 0, "time": "03:00" } // day: 0 = Monday … 6 = Sunday
+```
+
+A `once` schedule must be in the future (at most 365 days ahead). After it runs, its
+`next_run_at` is `null` and the schedule shows `"finished": true`; its run and diff stay.
+
+A background thread checks for due schedules every `SCHEDULER_TICK` seconds (`SCHEDULER_ENABLED=0`
+turns it off). An overdue schedule (e.g. the server was off) runs once, and its next time is
+counted from then. A schedule that is still running skips its turn. The newest 50 runs are kept.
+
+Run object: `status` is `running`, `completed`, `failed` or `skipped` (the scan limit was full);
+`trigger` is `schedule` or `manual`; `ref_id` is the history ID (tool) or workflow ID (recon).
+A completed run is compared with the previous completed run of the same schedule:
+
+```json
+"diff": {
+  "baseline": false,
+  "new_ports":     [{ "port": "8080/tcp", "service": "http-proxy Werkzeug httpd 3.0.1" }],
+  "closed_ports":  [{ "port": "21/tcp", "service": "ftp vsftpd 2.3.4" }],
+  "changed_ports": [{ "port": "22/tcp", "before": "ssh OpenSSH 8.9p1", "after": "ssh OpenSSH 9.6p1" }],
+  "new_findings":      [{ "tool": "nmap", "title": "…", "severity": "high" }],
+  "resolved_findings": [],
+  "counts": { "ports": 4, "findings": 6, "new_ports": 1, "closed_ports": 1, "changed_ports": 1,
+              "new_findings": 1, "new_high": 1, "resolved_findings": 0 }
+}
+```
+
+The first completed run is the `baseline` (nothing to compare with). Findings are matched by
+tool and title; summary lines such as "5 açık port bulundu" are left out, since the port diff
+already covers them. Times in responses carry the server's UTC offset.
 
 ---
 

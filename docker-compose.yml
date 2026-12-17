@@ -27,6 +27,9 @@ services:
       MAX_CONCURRENT_SCANS: ${MAX_CONCURRENT_SCANS:-5}
       # Extra host names allowed in the Host header (IPs and localhost always work)
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      # Scheduled scans use this zone for their times (e.g. Europe/Istanbul)
+      TZ: ${TZ:-UTC}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-1}
       DEBUG_MODE: ${DEBUG_MODE:-0}
     volumes:
       - kali-data:/data

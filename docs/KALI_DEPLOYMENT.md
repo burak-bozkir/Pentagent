@@ -80,6 +80,16 @@ export DATABASE_PATH=/home/kali/scan_history.db
 python3 src/backend/kali_server.py --port 5001 --ip 0.0.0.0
 ```
 
+Scheduled scans and their run history live in the same database.
+
+## Scheduled scans
+
+Schedules run from a thread inside the server, so they only run while the server is up
+(a systemd service, below, keeps it up). Their times are the server's local time: check it
+with `timedatectl`, or set `TZ=Europe/Istanbul` (Docker: in `.env`). A schedule missed
+while the server was off runs once when it comes back. `SCHEDULER_ENABLED=0` stops them
+from running on their own.
+
 ## Run as a service (optional)
 
 `/etc/systemd/system/pentagent.service`:

@@ -10,7 +10,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        python3 python3-venv ca-certificates curl fonts-dejavu-core libcap2-bin \
+        python3 python3-venv ca-certificates curl fonts-dejavu-core libcap2-bin tzdata \
         nmap gobuster dirb nikto sqlmap enum4linux wpscan hydra john wordlists \
         nuclei ffuf feroxbuster smbmap subfinder rustscan \
         seclists dnsmap \

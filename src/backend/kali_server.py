@@ -49,6 +49,7 @@ except ImportError:
 import argsafety                     # free-form tool flags: split, check, quote
 import findings as findings_parser  # raw tool output -> structured findings
 import recon                         # chained recon logic (web ports, commands)
+import schedules                     # scheduled scans: next run time, run-to-run diff
 
 # PDF report support (optional)
 try:
@@ -425,6 +426,74 @@ class ReconWorkflow(db.Model):
             # light step view for lists
             data["steps"] = [{k: s.get(k) for k in ("index", "tool", "target", "status")}
                              for s in steps]
+        return data
+
+
+def _local_iso(dt: Optional[datetime]) -> Optional[str]:
+    """Schedule times are naive local server time; send them with their UTC
+    offset so a browser in another zone shows the right moment."""
+    return dt.astimezone().isoformat(timespec="seconds") if dt else None
+
+
+class ScanSchedule(db.Model):
+    """A scan that repeats: one tool request or one recon flow, on a spec
+    (see schedules.normalize_spec). params is the request body as JSON."""
+    __tablename__ = 'scan_schedules'
+
+    id = db.Column(db.String(36), primary_key=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(10), nullable=False)           # tool | recon
+    tool = db.Column(db.String(50), nullable=True)            # kind=tool only
+    target = db.Column(db.String(255), nullable=True)         # for display
+    params = db.Column(db.Text, nullable=False)
+    spec = db.Column(db.Text, nullable=False)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    next_run_at = db.Column(db.DateTime, nullable=True)
+    last_run_at = db.Column(db.DateTime, nullable=True)
+    last_status = db.Column(db.String(20), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)   # local, like the run times
+
+    def to_dict(self) -> Dict[str, Any]:
+        spec = json.loads(self.spec or "{}")
+        return {
+            # a one-time scan whose time has come: nothing left to run
+            "finished": spec.get("type") == "once" and self.next_run_at is None,
+            "id": self.id, "name": self.name, "kind": self.kind, "tool": self.tool,
+            "target": self.target or "", "params": json.loads(self.params or "{}"),
+            "schedule": spec, "enabled": self.enabled,
+            "next_run_at": _local_iso(self.next_run_at), "last_run_at": _local_iso(self.last_run_at),
+            "last_status": self.last_status, "created_at": _local_iso(self.created_at),
+        }
+
+
+class ScheduleRun(db.Model):
+    """One run of a schedule: the scan it started and what changed since the
+    previous completed run."""
+    __tablename__ = 'schedule_runs'
+
+    id = db.Column(db.String(36), primary_key=True)
+    schedule_id = db.Column(db.String(36), nullable=False, index=True)
+    started_at = db.Column(db.DateTime, nullable=False)
+    finished_at = db.Column(db.DateTime, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default="running")  # running|completed|failed|skipped
+    trigger = db.Column(db.String(10), nullable=False, default="schedule")  # schedule|manual
+    ref_id = db.Column(db.String(64), nullable=True)          # history id or workflow id
+    error = db.Column(db.String(500), nullable=True)
+    snapshot = db.Column(db.Text, nullable=True)
+    diff = db.Column(db.Text, nullable=True)
+
+    def to_dict(self, include_diff: bool = True) -> Dict[str, Any]:
+        d = json.loads(self.diff) if self.diff else None
+        data = {
+            "id": self.id, "schedule_id": self.schedule_id, "status": self.status,
+            "trigger": self.trigger, "ref_id": self.ref_id, "error": self.error or "",
+            "started_at": _local_iso(self.started_at), "finished_at": _local_iso(self.finished_at),
+            "baseline": bool(d and d.get("baseline")),
+            "changed": bool(d and schedules.has_changes(d)),
+            "counts": (d or {}).get("counts"),
+        }
+        if include_diff:
+            data["diff"] = d
         return data
 
 
@@ -910,11 +979,15 @@ def run_tool(params: Dict[str, Any], command: str, tool_name: str, target: str,
     - "async": true returns 202 immediately; poll GET /api/scans/<scan_id>
       for live output and the final status. Without it the request blocks
       until the scan finishes (the original behaviour).
+    - "dry_run": true only validates and returns the command.
     """
     try:
         timeout = resolve_timeout(tool_name, params.get("timeout"))
     except (TypeError, ValueError):
         return jsonify({"error": "'timeout' must be a number of seconds"}), 400
+    if params.get("dry_run"):
+        # Validation only (e.g. before saving a schedule): nothing runs
+        return jsonify({"success": True, "dry_run": True, "command": command, "timeout": timeout})
 
     with _tool_scans_lock:
         if len(_tool_scans) >= MAX_CONCURRENT_SCANS:
@@ -2153,6 +2226,8 @@ def start_recon_workflow():
     for i, step in enumerate(opts["steps"], start=1):
         if step.get("wordlist") and not file_exists(step["wordlist"]):
             return _bad(f"Adım {i} ({step['tool']}): wordlist sunucuda yok: {step['wordlist']}")
+    if body.get("dry_run"):
+        return jsonify({"success": True, "dry_run": True, "options": opts})
     if len(active_workflows) >= MAX_CONCURRENT_WORKFLOWS:
         return jsonify({"error": f"Aynı anda en fazla {MAX_CONCURRENT_WORKFLOWS} recon akışı "
                                  f"çalışabilir — birinin bitmesini bekleyin veya iptal edin"}), 429
@@ -2222,6 +2297,349 @@ def workflow_report(workflow_id):
         return jsonify({"error": "Workflow not found"}), 404
     return _pdf_response(build_workflow_pdf(wf.to_dict(include_findings=True)),
                          f"kali_recon_{wf.target}_{workflow_id[:8]}.pdf")
+
+
+# ============================================================================
+# Scheduled scans: a background thread runs due schedules, each run is
+# compared with the previous completed run (schedules.diff)
+# ============================================================================
+#
+# A run reuses the normal endpoints (POST /api/tools/<tool> or
+# /api/workflows/recon) inside a request context, so it gets exactly the same
+# validation, quoting, limits and history as a scan started by hand.
+
+SCHEDULER_ENABLED = _env_flag("SCHEDULER_ENABLED", True)
+SCHEDULER_TICK = int(os.environ.get("SCHEDULER_TICK", 30))   # seconds between due checks
+_running_schedules: set = set()
+_running_schedules_lock = threading.Lock()
+
+
+def _call_endpoint(path: str, body: Dict[str, Any]):
+    """POST `body` to one of our own endpoints in-process. Returns (status, json)."""
+    adapter = app.url_map.bind("localhost")
+    endpoint, args = adapter.match(path, method="POST")
+    with app.test_request_context(path, method="POST", json=body):
+        resp = app.make_response(app.view_functions[endpoint](**args))
+        return resp.status_code, resp.get_json(silent=True) or {}
+
+
+def _schedule_target(kind: str, params: Dict[str, Any]) -> str:
+    for key in ("target", "url", "domain", "hash_file"):
+        if params.get(key):
+            return str(params[key])[:255]
+    return ""
+
+
+def _validate_schedule_request(kind: str, tool: Optional[str], params: Any) -> Optional[str]:
+    """Dry-run the request through its endpoint. Returns an error message or None."""
+    if not isinstance(params, dict):
+        return "'params' must be an object (the request body of the scan)"
+    body = {k: v for k, v in params.items() if k not in ("async", "scan_id", "workflow_id", "dry_run")}
+    path = f"/api/tools/{tool}" if kind == "tool" else "/api/workflows/recon"
+    code, data = _call_endpoint(path, {**body, "dry_run": True})
+    if code != 200:
+        return data.get("error") or f"invalid scan request ({code})"
+    return None
+
+
+def _clean_params(params: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in params.items() if k not in ("async", "scan_id", "workflow_id", "dry_run")}
+
+
+def _previous_snapshot(schedule_id: str, exclude_run: str) -> Optional[Dict[str, Any]]:
+    prev = (ScheduleRun.query.filter(ScheduleRun.schedule_id == schedule_id,
+                                     ScheduleRun.status == "completed",
+                                     ScheduleRun.id != exclude_run,
+                                     ScheduleRun.snapshot.isnot(None))
+            .order_by(ScheduleRun.started_at.desc()).first())
+    return json.loads(prev.snapshot) if prev else None
+
+
+def _run_tool_schedule(sched: Dict[str, Any]):
+    """Run one tool scan synchronously. Returns (status, ref_id, snapshot, error)."""
+    code, data = _call_endpoint(f"/api/tools/{sched['tool']}", _clean_params(sched["params"]))
+    if code == 429:
+        return "skipped", None, None, data.get("error", "too many scans running")
+    if code != 200:
+        return "failed", None, None, data.get("error") or f"HTTP {code}"
+    hid = data.get("history_id")
+    cmd = command_history.get_by_id(hid) if hid else None
+    parsed = _parse_scan(cmd) if cmd else {}
+    ok = data.get("status") in ("completed", "timeout") or bool(parsed.get("findings") or parsed.get("ports"))
+    if not ok:
+        err = next((l.strip() for l in (data.get("stderr") or "").splitlines() if l.strip()), "")
+        return "failed", hid, None, err[:300] or f"exit code {data.get('return_code')}"
+    return "completed", hid, schedules.snapshot_from_findings(sched["tool"], parsed), None
+
+
+def _run_recon_schedule(sched: Dict[str, Any]):
+    """Start a recon flow and wait for it. Returns (status, ref_id, snapshot, error)."""
+    code, data = _call_endpoint("/api/workflows/recon", _clean_params(sched["params"]))
+    if code == 429:
+        return "skipped", None, None, data.get("error", "too many workflows running")
+    if code != 202:
+        return "failed", None, None, data.get("error") or f"HTTP {code}"
+    wid = data["workflow_id"]
+    while wid in active_workflows:
+        time.sleep(3)
+    with app.app_context():
+        wf = db.session.get(ReconWorkflow, wid).to_dict(include_findings=True)
+    if wf["status"] != "completed":
+        return "failed", wid, None, wf.get("error") or f"workflow {wf['status']}"
+    return "completed", wid, schedules.snapshot_from_workflow(wf), None
+
+
+def _execute_schedule_run(schedule_id: str, run_id: str):
+    try:
+        with app.app_context():
+            s = db.session.get(ScanSchedule, schedule_id)
+            sched = s.to_dict() if s else None
+        if sched is None:
+            return
+        logger.info(f"Schedule '{sched['name']}' ({schedule_id}) run {run_id} started")
+        runner = _run_tool_schedule if sched["kind"] == "tool" else _run_recon_schedule
+        try:
+            status, ref_id, snap, error = runner(sched)
+        except Exception as e:
+            logger.error(f"Schedule run {run_id} crashed: {e}\n{traceback.format_exc()}")
+            status, ref_id, snap, error = "failed", None, None, f"Unexpected error: {e}"
+
+        with app.app_context():
+            run = db.session.get(ScheduleRun, run_id)
+            if run is None:          # schedule deleted meanwhile
+                return
+            run.status, run.ref_id, run.finished_at = status, ref_id, datetime.now()
+            run.error = (error or "")[:500] or None
+            if snap is not None:
+                run.snapshot = json.dumps(snap, ensure_ascii=False)
+                run.diff = json.dumps(schedules.diff(_previous_snapshot(schedule_id, run_id), snap),
+                                      ensure_ascii=False)
+            s = db.session.get(ScanSchedule, schedule_id)
+            if s is not None:
+                s.last_status = status
+            # keep the newest MAX_RUNS_KEPT runs
+            old = (ScheduleRun.query.filter_by(schedule_id=schedule_id)
+                   .order_by(ScheduleRun.started_at.desc()).offset(schedules.MAX_RUNS_KEPT).all())
+            for o in old:
+                db.session.delete(o)
+            db.session.commit()
+        logger.info(f"Schedule run {run_id} finished: {status}")
+    finally:
+        with _running_schedules_lock:
+            _running_schedules.discard(schedule_id)
+
+
+def start_schedule_run(schedule_id: str, trigger: str = "schedule") -> Optional[str]:
+    """Start one run in a background thread. None if this schedule is already running."""
+    with _running_schedules_lock:
+        if schedule_id in _running_schedules:
+            return None
+        _running_schedules.add(schedule_id)
+    run_id = str(uuid.uuid4())
+    try:
+        now = datetime.now()
+        run = ScheduleRun(id=run_id, schedule_id=schedule_id, started_at=now,
+                          status="running", trigger=trigger)
+        with app.app_context():
+            db.session.add(run)
+            s = db.session.get(ScanSchedule, schedule_id)
+            if s is not None:
+                s.last_run_at, s.last_status = now, "running"
+            db.session.commit()
+    except Exception:
+        with _running_schedules_lock:
+            _running_schedules.discard(schedule_id)
+        raise
+    threading.Thread(target=_execute_schedule_run, args=(schedule_id, run_id),
+                     name=f"schedule-{schedule_id[:8]}", daemon=True).start()
+    return run_id
+
+
+def run_due_schedules(now: Optional[datetime] = None) -> List[str]:
+    """Start every enabled schedule whose time has come. Returns the started run ids.
+
+    next_run_at moves on from *now*, so a server that was off doesn't fire a
+    burst of missed runs: an overdue schedule runs once, then keeps its rhythm.
+    """
+    now = now or datetime.now()
+    started: List[str] = []
+    with app.app_context():
+        due = (ScanSchedule.query.filter(ScanSchedule.enabled.is_(True),
+                                         ScanSchedule.next_run_at.isnot(None),
+                                         ScanSchedule.next_run_at <= now).all())
+        ids = []
+        for s in due:
+            spec = json.loads(s.spec)
+            # a one-time scan has had its turn: never due again
+            s.next_run_at = None if spec["type"] == "once" else schedules.next_run(spec, now)
+            ids.append(s.id)
+        db.session.commit()
+    for sid in ids:
+        rid = start_schedule_run(sid)
+        if rid:
+            started.append(rid)
+        else:
+            logger.info(f"Schedule {sid} is still running; skipping this turn")
+    return started
+
+
+def _scheduler_loop():
+    logger.info(f"Scan scheduler started (checks every {SCHEDULER_TICK}s)")
+    while True:
+        try:
+            run_due_schedules()
+        except Exception as e:
+            logger.error(f"Scheduler error: {e}\n{traceback.format_exc()}")
+        time.sleep(SCHEDULER_TICK)
+
+
+def start_scheduler():
+    if SCHEDULER_ENABLED:
+        threading.Thread(target=_scheduler_loop, name="scheduler", daemon=True).start()
+    else:
+        logger.info("Scan scheduler disabled (SCHEDULER_ENABLED=0)")
+
+
+def _recover_interrupted_schedule_runs():
+    """Runs left 'running' by a previous server process can never finish."""
+    try:
+        with app.app_context():
+            stale = ScheduleRun.query.filter_by(status="running").all()
+            for r in stale:
+                r.status, r.finished_at = "failed", datetime.now()
+                r.error = "Sunucu yeniden başlatıldı — çalışma yarıda kaldı"
+            for s in ScanSchedule.query.filter_by(last_status="running").all():
+                s.last_status = "failed"
+            if stale:
+                db.session.commit()
+    except Exception as e:
+        logger.error(f"Error recovering schedule runs: {e}")
+
+
+_recover_interrupted_schedule_runs()
+
+
+def _schedule_payload(s: ScanSchedule) -> Dict[str, Any]:
+    data = s.to_dict()
+    last = (ScheduleRun.query.filter_by(schedule_id=s.id)
+            .order_by(ScheduleRun.started_at.desc()).first())
+    data["last_run"] = last.to_dict(include_diff=False) if last else None
+    data["running"] = s.id in _running_schedules
+    return data
+
+
+def _read_schedule_fields(data: Dict[str, Any], current: Optional[ScanSchedule] = None):
+    """Validate the fields of a create/update request. Returns (fields, error)."""
+    out: Dict[str, Any] = {}
+    if current is None or "name" in data:
+        name = str(data.get("name") or "").strip()
+        if not name:
+            return {}, "Schedule name is required"
+        out["name"] = name[:120]
+    kind = current.kind if current else str(data.get("kind") or "tool").strip().lower()
+    if kind not in schedules.SCHEDULE_KINDS:
+        return {}, f"kind must be one of: {', '.join(schedules.SCHEDULE_KINDS)}"
+    out["kind"] = kind
+    tool = current.tool if current else None
+    if kind == "tool" and (current is None or "tool" in data):
+        tool = str(data.get("tool") or "").strip().lower()
+        if tool not in VALID_TOOLS:
+            return {}, f"Invalid tool. Must be one of: {', '.join(sorted(VALID_TOOLS))}"
+    out["tool"] = tool if kind == "tool" else None
+    if current is None or "params" in data or "tool" in data:
+        params = data.get("params") if "params" in data else json.loads(current.params)
+        err = _validate_schedule_request(kind, tool, params)
+        if err:
+            return {}, err
+        params = _clean_params(params)
+        out["params"] = json.dumps(params, ensure_ascii=False)
+        out["target"] = _schedule_target(kind, params)
+    if current is None or "schedule" in data:
+        spec, err = schedules.normalize_spec(data.get("schedule"))
+        if err:
+            return {}, err
+        out["spec"] = json.dumps(spec)
+    if "enabled" in data:
+        out["enabled"] = bool(data.get("enabled"))
+    return out, None
+
+
+@app.route("/api/schedules", methods=["GET"])
+@api_errors("Server error")
+def list_schedules():
+    rows = ScanSchedule.query.order_by(ScanSchedule.created_at.asc()).all()
+    return jsonify({"success": True, "count": len(rows), "schedules": [_schedule_payload(s) for s in rows],
+                    "server_time": _local_iso(datetime.now()),
+                    "timezone": time.strftime("%Z"), "scheduler_enabled": SCHEDULER_ENABLED})
+
+
+@app.route("/api/schedules", methods=["POST"])
+@api_errors("Server error")
+def create_schedule():
+    fields, err = _read_schedule_fields(_params())
+    if err:
+        return _bad(err)
+    fields.setdefault("enabled", True)
+    s = ScanSchedule(id=str(uuid.uuid4()), **fields)
+    s.next_run_at = schedules.next_run(json.loads(s.spec), datetime.now())
+    db.session.add(s)
+    db.session.commit()
+    logger.info(f"Created schedule '{s.name}' ({s.kind} {s.tool or ''}), next run {s.next_run_at}")
+    return jsonify({"success": True, "schedule": _schedule_payload(s)}), 201
+
+
+@app.route("/api/schedules/<schedule_id>", methods=["GET"])
+@api_errors("Server error")
+def get_schedule(schedule_id):
+    s = db.session.get(ScanSchedule, schedule_id)
+    if not s:
+        return jsonify({"error": "Schedule not found"}), 404
+    limit = min(request.args.get("runs", 20, type=int), schedules.MAX_RUNS_KEPT)
+    runs = (ScheduleRun.query.filter_by(schedule_id=schedule_id)
+            .order_by(ScheduleRun.started_at.desc()).limit(limit).all())
+    return jsonify({"success": True, "schedule": _schedule_payload(s), "runs": [r.to_dict() for r in runs]})
+
+
+@app.route("/api/schedules/<schedule_id>", methods=["PUT"])
+@api_errors("Server error")
+def update_schedule(schedule_id):
+    s = db.session.get(ScanSchedule, schedule_id)
+    if not s:
+        return jsonify({"error": "Schedule not found"}), 404
+    fields, err = _read_schedule_fields(_params(), current=s)
+    if err:
+        return _bad(err)
+    for k, v in fields.items():
+        setattr(s, k, v)
+    if "spec" in fields or fields.get("enabled"):
+        s.next_run_at = schedules.next_run(json.loads(s.spec), datetime.now())
+    db.session.commit()
+    return jsonify({"success": True, "schedule": _schedule_payload(s)})
+
+
+@app.route("/api/schedules/<schedule_id>", methods=["DELETE"])
+@api_errors("Server error")
+def delete_schedule(schedule_id):
+    s = db.session.get(ScanSchedule, schedule_id)
+    if not s:
+        return jsonify({"error": "Schedule not found"}), 404
+    ScheduleRun.query.filter_by(schedule_id=schedule_id).delete()
+    db.session.delete(s)
+    db.session.commit()
+    logger.info(f"Deleted schedule '{s.name}'")
+    return jsonify({"success": True, "message": "Schedule deleted"})
+
+
+@app.route("/api/schedules/<schedule_id>/run", methods=["POST"])
+@api_errors("Server error")
+def run_schedule_now(schedule_id):
+    """Run a schedule right away (its regular times don't change)."""
+    if not db.session.get(ScanSchedule, schedule_id):
+        return jsonify({"error": "Schedule not found"}), 404
+    run_id = start_schedule_run(schedule_id, trigger="manual")
+    if run_id is None:
+        return jsonify({"error": "This schedule is already running"}), 409
+    return jsonify({"success": True, "run_id": run_id}), 202
 
 
 # ============================================================================
@@ -2344,6 +2762,10 @@ if __name__ == "__main__":
     if not is_loopback(args.ip):
         logger.warning(f"Listening on {args.ip}: anyone who can reach this port can start scans "
                        "(there is no login yet). Use it only on a trusted lab network.")
+    # With the reloader (debug) this file runs in two processes; only the
+    # child that serves requests may run the scheduler, or every scan runs twice
+    if not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true":
+        start_scheduler()
     logger.info(f"Starting Kali Linux Tools API Server on {args.ip}:{args.port}")
     if socketio:
         socketio.run(app, host=args.ip, port=args.port, debug=debug, use_debugger=use_debugger,

@@ -568,6 +568,84 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         """
         return kali_client.safe_post(f"api/workflows/{workflow_id}/cancel", {})
 
+    # ---- scheduled scans ---------------------------------------------------
+    @mcp.tool()
+    def schedule_create(name: str, tool: str, params: Dict[str, Any], schedule_type: str = "daily",
+                        time_of_day: str = "03:00", minutes: int = 0, weekday: int = 0,
+                        run_at: str = "") -> Dict[str, Any]:
+        """
+        Save a scan that runs later on its own: once, or again and again. Each run is
+        compared with the previous one (new / closed ports, new / resolved findings);
+        see schedule_status.
+
+        Args:
+            name: Label for the schedule
+            tool: A tool name (nmap, nikto, gobuster, ...) or "recon" for a recon flow
+            params: The scan request body, the same fields as the tool's own call, e.g.
+                {"target": "10.0.0.5", "scan_type": "-sV"} for nmap,
+                {"url": "http://10.0.0.5"} for nikto/gobuster/ffuf, or for "recon"
+                {"target": "10.0.0.5", "steps": ["nmap", "feroxbuster", "nuclei"]}
+            schedule_type: "once", "interval", "daily" or "weekly"
+            time_of_day: HH:MM in the server's local time (daily / weekly)
+            minutes: once: run this many minutes from now (e.g. 180 = in 3 hours);
+                interval: minutes between runs (at least 10)
+            weekday: 0 = Monday ... 6 = Sunday (weekly)
+            run_at: once: an exact time instead of minutes, ISO such as
+                "2026-12-14T18:30" (server local time) or with an offset ("...+03:00")
+        """
+        spec: Dict[str, Any] = {"type": schedule_type}
+        if schedule_type == "once":
+            if run_at:
+                spec["at"] = run_at
+            else:
+                spec["in_minutes"] = minutes
+        elif schedule_type == "interval":
+            spec["minutes"] = minutes
+        else:
+            spec["time"] = time_of_day
+            if schedule_type == "weekly":
+                spec["day"] = weekday
+        body: Dict[str, Any] = {"name": name, "params": params, "schedule": spec}
+        if tool.strip().lower() == "recon":
+            body["kind"] = "recon"
+        else:
+            body.update(kind="tool", tool=tool)
+        return kali_client.safe_post("api/schedules", body)
+
+    @mcp.tool()
+    def schedule_list() -> Dict[str, Any]:
+        """List scheduled scans with their next run time and the result of the last run."""
+        return kali_client.safe_get("api/schedules")
+
+    @mcp.tool()
+    def schedule_status(schedule_id: str, runs: int = 5) -> Dict[str, Any]:
+        """
+        A schedule and its latest runs, each with what changed since the run before
+        (new_ports, closed_ports, changed_ports, new_findings, resolved_findings).
+
+        Args:
+            schedule_id: The ID from schedule_create or schedule_list
+            runs: How many recent runs to return (default 5)
+        """
+        res = kali_client.safe_get(f"api/schedules/{schedule_id}", {"runs": max(1, min(runs, 50))})
+        for run in res.get("runs") or []:
+            d = run.get("diff") or {}
+            for key in ("new_findings", "resolved_findings"):
+                if len(d.get(key) or []) > 20:
+                    d[key] = d[key][:20]
+                    d[key + "_truncated"] = True
+        return res
+
+    @mcp.tool()
+    def schedule_run(schedule_id: str) -> Dict[str, Any]:
+        """Run a scheduled scan now (its regular times stay the same). Check it with schedule_status."""
+        return kali_client.safe_post(f"api/schedules/{schedule_id}/run", {})
+
+    @mcp.tool()
+    def schedule_delete(schedule_id: str) -> Dict[str, Any]:
+        """Delete a scheduled scan and its run history."""
+        return kali_client._request("DELETE", f"api/schedules/{schedule_id}")
+
     @mcp.tool()
     def server_health() -> Dict[str, Any]:
         """Check the health status of the Kali API server (which tools are installed)."""

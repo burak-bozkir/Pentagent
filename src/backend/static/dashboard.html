@@ -546,6 +546,7 @@
         <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
         <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
         <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
+        <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1.5"/></symbol>
         <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></symbol>
     </svg>
 
@@ -558,6 +559,7 @@
                 <a href="#/recon" data-r="recon"><svg class="i"><use href="#i-flow"/></svg>Recon akışları</a>
                 <a href="#/history" data-r="history"><svg class="i"><use href="#i-clock"/></svg>Geçmiş</a>
                 <a href="#/templates" data-r="templates"><svg class="i"><use href="#i-list"/></svg>Şablonlar</a>
+                <a href="#/schedules" data-r="schedules"><svg class="i"><use href="#i-cal"/></svg>Zamanlanmış</a>
                 <a href="#/reports" data-r="reports"><svg class="i"><use href="#i-doc"/></svg>Raporlar</a>
             </nav>
             <div class="nav-l">Sistem</div>
@@ -768,6 +770,7 @@
                             <button class="btn btn-primary" id="run-btn" onclick="runScan()"><span id="run-label">Taramayı Başlat</span></button>
                             <button class="btn btn-danger" id="cancel-btn" style="display:none;margin-top:8px" onclick="cancelScan()">Taramayı İptal Et</button>
                             <button class="tbtn" id="save-tpl-btn" style="width:100%;margin-top:8px;height:38px;border-radius:8px" onclick="openSaveTemplate()">Şablon Olarak Kaydet</button>
+                            <button class="tbtn" id="sched-btn" style="width:100%;margin-top:8px;height:38px;border-radius:8px" onclick="openSchedule()">Zamanla…</button>
                             <div class="status" id="status"></div>
                             <div class="progress" id="progress"><div class="fill" id="progress-fill"></div></div>
                         </div></div>
@@ -826,6 +829,25 @@
                     <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="t-q" placeholder="Şablon ara" autocomplete="off"></label>
                 </div>
                 <div class="tgrid" id="templates"><div class="empty-state">Yükleniyor…</div></div>
+            </section>
+
+            <!-- Scheduled scans -->
+            <section class="view" id="v-schedules">
+                <div class="head">
+                    <div><h1>Zamanlanmış taramalar</h1><p class="lede">Kendiliğinden tekrar eden taramalar. Her çalışma bir öncekiyle karşılaştırılır: yeni / kapanan portlar, yeni / giderilen bulgular.</p></div>
+                    <span class="sp"></span>
+                    <button class="gbtn primary" onclick="newSchedule()"><svg class="i"><use href="#i-plus"/></svg>Yeni zamanlama</button>
+                </div>
+                <div class="hsplit closed" id="sc-split">
+                    <div class="card" style="overflow:auto">
+                        <table class="tbl">
+                            <thead><tr><th>Ad</th><th>Tarama</th><th>Sıklık</th><th>Sonraki</th><th>Son çalışma</th><th>Değişim</th><th class="r"></th></tr></thead>
+                            <tbody id="sc-rows"><tr><td colspan="7"><div class="empty-state">Yükleniyor…</div></td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="card drawer" id="sc-drawer"></div>
+                </div>
+                <div class="hint" id="sc-foot" style="margin-top:10px"></div>
             </section>
 
             <!-- Tools -->
@@ -919,6 +941,39 @@
             <div class="modal-foot">
                 <button class="btn-sm" onclick="closeSaveTemplate()">İptal</button>
                 <button class="btn-sm primary" onclick="saveTemplate()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schedule modal: repeats the scan form's current request -->
+    <div class="modal-overlay" id="sched-modal">
+        <div class="modal">
+            <div class="modal-head">Taramayı Zamanla</div>
+            <div class="modal-body">
+                <div class="field"><label>Tarama Adı</label><input type="text" id="sc-name"></div>
+                <div class="field"><label>Sıklık</label>
+                    <div class="seg" id="sc-type">
+                        <button type="button" data-k="once">Bir kez</button>
+                        <button type="button" data-k="daily" class="on">Her gün</button>
+                        <button type="button" data-k="weekly">Her hafta</button>
+                        <button type="button" data-k="interval">Aralıkla</button>
+                    </div>
+                </div>
+                <div class="row2" style="margin-top:0">
+                    <div class="field" id="sc-f-when" style="display:none"><label>Ne zaman</label>
+                        <select id="sc-when"><option value="15">15 dakika sonra</option><option value="30">30 dakika sonra</option><option value="60">1 saat sonra</option><option value="120">2 saat sonra</option><option value="180" selected>3 saat sonra</option><option value="360">6 saat sonra</option><option value="720">12 saat sonra</option><option value="1440">24 saat sonra</option><option value="at">Belirli bir zaman…</option></select></div>
+                    <div class="field" id="sc-f-at" style="display:none"><label>Tarih ve saat</label><input type="datetime-local" id="sc-at"></div>
+                    <div class="field" id="sc-f-day" style="display:none"><label>Gün</label>
+                        <select id="sc-day"><option value="0">Pazartesi</option><option value="1">Salı</option><option value="2">Çarşamba</option><option value="3">Perşembe</option><option value="4">Cuma</option><option value="5">Cumartesi</option><option value="6">Pazar</option></select></div>
+                    <div class="field" id="sc-f-time"><label>Saat (sunucu saati)</label><input type="time" id="sc-time" value="03:00"></div>
+                    <div class="field" id="sc-f-min" style="display:none"><label>Her</label>
+                        <select id="sc-min"><option value="15">15 dakikada</option><option value="30">30 dakikada</option><option value="60">1 saatte</option><option value="180">3 saatte</option><option value="360" selected>6 saatte</option><option value="720">12 saatte</option></select></div>
+                </div>
+                <div class="hint" id="sc-preview" style="font-family:var(--mono);word-break:break-all"></div>
+            </div>
+            <div class="modal-foot">
+                <button class="btn-sm" onclick="closeSchedule()">İptal</button>
+                <button class="btn-sm primary" id="sc-save" onclick="saveSchedule()">Kaydet</button>
             </div>
         </div>
     </div>
@@ -1363,7 +1418,7 @@
     // ---------- Pages (hash router) ----------
     // "recon" is not a page of its own yet: it shows the overview with the Recon tab open.
     const VIEWS = { overview: 'Genel bakış', scan: 'Yeni tarama', recon: 'Recon akışları',
-                    history: 'Geçmiş', templates: 'Şablonlar', reports: 'Raporlar', tools: 'Araçlar' };
+                    history: 'Geçmiş', templates: 'Şablonlar', schedules: 'Zamanlanmış', reports: 'Raporlar', tools: 'Araçlar' };
     function showView(key) {
         const view = key === 'recon' ? 'overview' : key;
         document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + view));
@@ -1372,6 +1427,7 @@
         // pages that show server state refresh it when opened
         if (key === 'reports') loadReportWorkflows();
         if (key === 'tools') loadServerInfo();
+        if (key === 'schedules') loadSchedules();
     }
     function route() {
         const h = location.hash.replace(/^#\/?/, '');
@@ -1774,19 +1830,11 @@
         return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
     }
 
-    function runRecon(target) {
-        const wid = uuid4();
-        socket.emit('join_scan', { scan_id: wid });
+    // Each step is sent as shown: args as typed (empty = no arguments),
+    // wordlist only when filled in (empty = server default)
+    function reconBody(target) {
         const val = id => document.getElementById(id).value.trim();
-        if (!FLOW.length) {
-            socket.emit('leave_scan', { scan_id: wid });
-            setStatus('Akışa en az bir adım ekleyin', 'error');
-            return;
-        }
-        // Each step is sent as shown: args as typed (empty = no arguments),
-        // wordlist only when filled in (empty = server default)
         const body = {
-            workflow_id: wid,
             target: target,
             steps: FLOW.map(s => {
                 const st = { tool: s.tool, args: (s.args || '').trim() };
@@ -1796,6 +1844,13 @@
             max_web_targets: parseInt(val('rc-max') || '5', 10)
         };
         if (val('rc-timeout')) body.step_timeout = parseInt(val('rc-timeout'), 10);
+        return body;
+    }
+    function runRecon(target) {
+        if (!FLOW.length) { setStatus('Akışa en az bir adım ekleyin', 'error'); return; }
+        const wid = uuid4();
+        socket.emit('join_scan', { scan_id: wid });
+        const body = { workflow_id: wid, ...reconBody(target) };
         document.getElementById('run-btn').disabled = true;
         setStatus('Recon akışı başlatılıyor…', 'info');
         fetch(`${API}/api/workflows/recon`, {
@@ -2194,6 +2249,7 @@
     });
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && H.sel && !document.getElementById('tpl-modal').classList.contains('show')) closeHistDrawer();
+        if (e.key === 'Escape') { if (document.getElementById('sched-modal').classList.contains('show')) closeSchedule(); else if (SC.sel) closeSchedDrawer(); }
     });
     function closeHistDrawer() {
         H.sel = null;
@@ -2692,6 +2748,251 @@
                 closeSaveTemplate(); loadTemplates(); setStatus('Şablon kaydedildi: ' + name, 'ok');
             })
             .catch(e => { alert('Kaydetme hatası: ' + e.message); });
+    }
+
+    // ---------- Scheduled scans ----------
+    // A schedule repeats the scan form's request; the server runs it and
+    // compares each run with the previous one. The page refreshes itself.
+    const SC = { list: [], sel: null, timer: null };
+    const DAYS_TR = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+    const RUN_PILL = { running: ['run', 'çalışıyor'], completed: ['ok', 'tamam'], failed: ['err', 'başarısız'], skipped: ['warn', 'atlandı'] };
+    function specText(sp) {
+        if (!sp || !sp.type) return '';
+        if (sp.type === 'once') return 'bir kez';
+        if (sp.type === 'interval') return sp.minutes % 60 === 0 ? `her ${sp.minutes / 60} saatte` : `her ${sp.minutes} dakikada`;
+        if (sp.type === 'daily') return `her gün ${sp.time}`;
+        return `her ${DAYS_TR[sp.day]} ${sp.time}`;
+    }
+    function untilText(ts) {
+        if (!ts) return '';
+        const min = Math.round((new Date(ts) - Date.now()) / 60000);
+        if (min <= 0) return 'şimdi';
+        if (min < 60) return min + ' dk sonra';
+        if (min < 1440) return Math.round(min / 60) + ' sa sonra';
+        return Math.round(min / 1440) + ' gün sonra';
+    }
+    function diffBadges(run) {
+        if (!run || run.status !== 'completed' || !run.counts) return '<span class="faint">—</span>';
+        const c = run.counts;
+        if (run.baseline) return `<span class="badge">ilk çalışma · ${c.ports} port · ${c.findings} bulgu</span>`;
+        if (!run.changed) return '<span class="badge ok">değişim yok</span>';
+        const b = [];
+        if (c.new_ports) b.push(`<span class="badge warn">+${c.new_ports} port</span>`);
+        if (c.closed_ports) b.push(`<span class="badge">−${c.closed_ports} port</span>`);
+        if (c.changed_ports) b.push(`<span class="badge warn">${c.changed_ports} sürüm değişti</span>`);
+        if (c.new_findings) b.push(`<span class="badge ${c.new_high ? 'err' : 'warn'}">+${c.new_findings} bulgu${c.new_high ? ` (${c.new_high} yüksek)` : ''}</span>`);
+        if (c.resolved_findings) b.push(`<span class="badge ok">${c.resolved_findings} giderildi</span>`);
+        return b.join(' ');
+    }
+    function schedScan(s) {
+        return `<span class="tag">${esc(s.kind === 'recon' ? 'recon' : s.tool)}</span> <span class="mono dim">${esc(s.target)}</span>`;
+    }
+    function loadSchedules() {
+        clearTimeout(SC.timer);
+        fetch(`${API}/api/schedules`).then(r => r.json()).then(d => {
+            SC.list = d.schedules || [];
+            renderSchedules();
+            const tz = d.timezone ? ` (${d.timezone})` : '';
+            document.getElementById('sc-foot').textContent = d.scheduler_enabled === false
+                ? 'Zamanlayıcı kapalı (SCHEDULER_ENABLED=0): yalnızca "Şimdi çalıştır" çalışır.'
+                : `Saatler sunucu saatine göredir${tz}. Sunucu kapalıyken kaçan çalışma, açılınca bir kez yapılır.`;
+            if (SC.sel) loadSchedDetail(SC.sel);
+        }).catch(e => console.log('schedules err', e))
+        .finally(() => {
+            if (document.getElementById('v-schedules').classList.contains('on')) SC.timer = setTimeout(loadSchedules, 15000);
+        });
+    }
+    function renderSchedules() {
+        const tb = document.getElementById('sc-rows');
+        if (!SC.list.length) {
+            tb.innerHTML = '<tr><td colspan="7"><div class="empty-state">Henüz zamanlanmış tarama yok. Yeni tarama sayfasında formu doldurup "Zamanla…"ya basın.</div></td></tr>';
+            return;
+        }
+        tb.innerHTML = SC.list.map(s => {
+            const run = s.last_run;
+            const st = s.running ? RUN_PILL.running : run ? RUN_PILL[run.status] || ['', run.status] : null;
+            return `<tr class="click ${s.id === SC.sel ? 'sel' : ''}" onclick="openSchedDrawer('${esc(s.id)}')">
+                <td><b>${esc(s.name)}</b>${s.finished ? ' <span class="badge">tamamlandı</span>' : s.enabled ? '' : ' <span class="badge">duraklatıldı</span>'}</td>
+                <td>${schedScan(s)}</td>
+                <td class="dim">${esc(specText(s.schedule))}</td>
+                <td class="mono" style="white-space:nowrap">${s.enabled && s.next_run_at ? `${shortTime(s.next_run_at)} <span class="faint">${untilText(s.next_run_at)}</span>` : '<span class="faint">—</span>'}</td>
+                <td>${st ? `<span class="pill ${st[0]}">${st[1]}</span> <span class="faint">${relTime(s.last_run_at)}</span>` : '<span class="faint">henüz yok</span>'}</td>
+                <td>${s.running ? '' : diffBadges(run)}</td>
+                <td class="r" style="white-space:nowrap" onclick="event.stopPropagation()">
+                    <button class="lnk ic" title="Şimdi çalıştır" onclick="runScheduleNow('${esc(s.id)}')" ${s.running ? 'disabled' : ''}><svg class="i"><use href="#i-play"/></svg></button>
+                    ${s.finished ? '' : `<button class="lnk" onclick="toggleSchedule('${esc(s.id)}', ${!s.enabled})">${s.enabled ? 'Duraklat' : 'Sürdür'}</button>`}
+                    <button class="lnk ic del" title="Sil" onclick="deleteSchedule('${esc(s.id)}')"><svg class="i"><use href="#i-trash"/></svg></button>
+                </td></tr>`;
+        }).join('');
+    }
+    function openSchedDrawer(id) {
+        SC.sel = id;
+        document.getElementById('sc-split').classList.remove('closed');
+        renderSchedules();
+        loadSchedDetail(id);
+    }
+    function closeSchedDrawer() {
+        SC.sel = null;
+        document.getElementById('sc-split').classList.add('closed');
+        renderSchedules();
+    }
+    function diffList(title, items, fmt) {
+        if (!items || !items.length) return '';
+        return `<div class="sec-l" style="margin:10px 0 4px">${title}</div>` + items.map(fmt).join('');
+    }
+    function runDiffHtml(d) {
+        if (!d || d.baseline) return '';
+        const row = html => `<div class="mono" style="font-size:12px;padding:2px 0">${html}</div>`;
+        const fnd = f => row(`<span class="sev ${esc(f.severity)}">${esc(SEV_TR[f.severity] || f.severity)}</span> ${esc(f.title)} <span class="faint">${esc(f.tool || '')}</span>`);
+        return diffList('Yeni portlar', d.new_ports, p => row(`+ ${esc(p.port)} <span class="dim">${esc(p.service)}</span>`))
+             + diffList('Kapanan portlar', d.closed_ports, p => row(`− ${esc(p.port)} <span class="dim">${esc(p.service)}</span>`))
+             + diffList('Sürümü değişen', d.changed_ports, p => row(`${esc(p.port)} <span class="dim">${esc(p.before)}</span> → ${esc(p.after)}`))
+             + diffList('Yeni bulgular', d.new_findings, fnd)
+             + diffList('Giderilen bulgular', d.resolved_findings, fnd);
+    }
+    function openSchedResult(kind, ref) {
+        if (kind === 'recon') { goView('recon'); openWorkflow(ref); }
+        else { goView('overview'); showDetail(ref); }
+    }
+    function loadSchedDetail(id) {
+        fetch(`${API}/api/schedules/${encodeURIComponent(id)}?runs=20`).then(r => r.json()).then(d => {
+            if (SC.sel !== id) return;
+            const box = document.getElementById('sc-drawer');
+            if (!d.schedule) { closeSchedDrawer(); return; }
+            const s = d.schedule;
+            const runs = (d.runs || []).map(r => {
+                const st = RUN_PILL[r.status] || ['', r.status];
+                const open = r.ref_id && r.status !== 'running'
+                    ? `<button class="lnk" onclick="openSchedResult('${esc(s.kind)}', '${esc(r.ref_id)}')">Sonucu aç</button>` : '';
+                return `<div class="dsec">
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                        <span class="pill ${st[0]}">${st[1]}</span>
+                        <span class="mono">${shortTime(r.started_at)}</span>
+                        ${r.trigger === 'manual' ? '<span class="badge">elle</span>' : ''}
+                        <span class="sp" style="flex:1"></span>${open}
+                    </div>
+                    ${r.status === 'completed' ? `<div style="margin-top:6px">${diffBadges(r)}</div>` : ''}
+                    ${r.error ? `<div class="hint" style="color:var(--high)">${esc(r.error)}</div>` : ''}
+                    ${runDiffHtml(r.diff)}
+                </div>`;
+            }).join('');
+            box.innerHTML = `<div class="card-head"><h2>${esc(s.name)}</h2>
+                    <button class="lnk ic" title="Kapat (Esc)" onclick="closeSchedDrawer()"><svg class="i"><use href="#i-x"/></svg></button></div>
+                <div class="dsec">
+                    <div>${schedScan(s)}</div>
+                    <div class="dim" style="margin-top:6px">${esc(specText(s.schedule))}${s.schedule.type === 'once' && s.next_run_at ? ' · ' + shortTime(s.next_run_at) : ''}${s.finished ? ' · tamamlandı' : s.enabled ? '' : ' · duraklatıldı'}</div>
+                    <div class="codeblock" style="margin-top:10px;font-size:11.5px">${esc(JSON.stringify(s.params, null, 1))}</div>
+                </div>
+                ${runs || '<div class="dsec"><div class="empty-state">Henüz çalışma yok</div></div>'}`;
+        }).catch(e => console.log('schedule detail err', e));
+    }
+    function runScheduleNow(id) {
+        fetch(`${API}/api/schedules/${encodeURIComponent(id)}/run`, { method: 'POST' })
+            .then(r => r.json()).then(d => { if (d.error) alert(d.error); setTimeout(loadSchedules, 400); })
+            .catch(e => alert('Hata: ' + e.message));
+    }
+    function toggleSchedule(id, enabled) {
+        fetch(`${API}/api/schedules/${encodeURIComponent(id)}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled })
+        }).then(r => r.json()).then(d => { if (d.error) alert(d.error); loadSchedules(); })
+          .catch(e => alert('Hata: ' + e.message));
+    }
+    function deleteSchedule(id) {
+        if (!confirm('Bu zamanlama ve çalışma geçmişi silinsin mi? (Taramaların kendisi Geçmiş\'te kalır.)')) return;
+        fetch(`${API}/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+            .then(r => r.json()).then(d => { if (d.error) alert(d.error); if (SC.sel === id) closeSchedDrawer(); loadSchedules(); })
+            .catch(e => alert('Hata: ' + e.message));
+    }
+    function newSchedule() {
+        goView('scan');
+        setStatus('Formu doldurun, sonra "Zamanla…"ya basın', 'info');
+        document.getElementById('target').focus();
+    }
+
+    // The modal schedules exactly what "Taramayı Başlat" would send now
+    function currentScheduleRequest() {
+        const v = id => document.getElementById(id).value.trim();
+        const tool = document.getElementById('tool').value, target = v('target');
+        if (!target) return { error: 'Lütfen bir hedef girin' };
+        if (tool === 'recon') {
+            if (!FLOW.length) return { error: 'Akışa en az bir adım ekleyin' };
+            return { kind: 'recon', params: reconBody(target),
+                     label: 'recon → ' + target + ' · ' + FLOW.map(s => s.tool).join(' → ') };
+        }
+        const body = buildBody(tool, target, v('params'), v('wordlist'));
+        delete body.scan_id;
+        if (v('timeout')) body.timeout = parseInt(v('timeout'), 10);
+        return { kind: 'tool', tool, params: body, label: `${tool} → ${target}${v('params') ? ' · ' + v('params') : ''}` };
+    }
+    function scheduleSpec() {
+        const k = document.querySelector('#sc-type button.on').dataset.k;
+        if (k === 'once') {
+            const w = document.getElementById('sc-when').value;
+            if (w !== 'at') return { type: k, in_minutes: parseInt(w, 10) };
+            const v = document.getElementById('sc-at').value;
+            // the browser's local time, sent with its offset; the server converts it
+            return v ? { type: k, at: new Date(v).toISOString() } : { type: k, at: '' };
+        }
+        if (k === 'interval') return { type: k, minutes: parseInt(document.getElementById('sc-min').value, 10) };
+        const spec = { type: k, time: document.getElementById('sc-time').value || '03:00' };
+        if (k === 'weekly') spec.day = parseInt(document.getElementById('sc-day').value, 10);
+        return spec;
+    }
+    function syncSchedModal() {
+        const k = document.querySelector('#sc-type button.on').dataset.k;
+        const atMode = k === 'once' && document.getElementById('sc-when').value === 'at';
+        document.getElementById('sc-f-when').style.display = k === 'once' ? '' : 'none';
+        document.getElementById('sc-f-at').style.display = atMode ? '' : 'none';
+        document.getElementById('sc-f-day').style.display = k === 'weekly' ? '' : 'none';
+        document.getElementById('sc-f-time').style.display = k === 'daily' || k === 'weekly' ? '' : 'none';
+        document.getElementById('sc-f-min').style.display = k === 'interval' ? '' : 'none';
+    }
+    document.getElementById('sc-type').addEventListener('click', e => {
+        const b = e.target.closest('button'); if (!b) return;
+        document.querySelectorAll('#sc-type button').forEach(x => x.classList.toggle('on', x === b));
+        syncSchedModal();
+    });
+    document.getElementById('sc-when').addEventListener('change', () => {
+        const at = document.getElementById('sc-at');
+        if (document.getElementById('sc-when').value === 'at' && !at.value) {
+            // suggest the next full hour, in the browser's local time
+            const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0);
+            const p = n => String(n).padStart(2, '0');
+            at.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`;
+        }
+        syncSchedModal();
+    });
+    function openSchedule() {
+        const req = currentScheduleRequest();
+        if (req.error) { setStatus(req.error, 'error'); return; }
+        document.getElementById('sc-name').value = '';
+        document.getElementById('sc-preview').textContent = req.label;
+        syncSchedModal();
+        document.getElementById('sched-modal').classList.add('show');
+        setTimeout(() => document.getElementById('sc-name').focus(), 50);
+    }
+    function closeSchedule() { document.getElementById('sched-modal').classList.remove('show'); }
+    function saveSchedule() {
+        const name = document.getElementById('sc-name').value.trim();
+        if (!name) { document.getElementById('sc-name').focus(); return; }
+        const req = currentScheduleRequest();
+        if (req.error) { alert(req.error); return; }
+        const spec = scheduleSpec();
+        if (spec.type === 'once' && spec.at === '') { document.getElementById('sc-at').focus(); return; }
+        const body = { name, kind: req.kind, params: req.params, schedule: spec };
+        if (req.tool) body.tool = req.tool;
+        const btn = document.getElementById('sc-save'); btn.disabled = true;
+        fetch(`${API}/api/schedules`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+            .then(r => r.json())
+            .then(d => {
+                if (d.error) { alert(d.error); return; }
+                closeSchedule();
+                const when = shortTime(d.schedule.next_run_at);
+                setStatus(spec.type === 'once' ? `Zamanlandı: ${name} — ${when} (${untilText(d.schedule.next_run_at)})`
+                                               : `Zamanlandı: ${name} — ilk çalışma ${when}`, 'ok');
+            })
+            .catch(e => alert('Kaydetme hatası: ' + e.message))
+            .finally(() => { btn.disabled = false; });
     }
 
     // ---------- Quick start (overview) ----------
