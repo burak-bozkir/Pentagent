@@ -647,6 +647,21 @@ def setup_mcp_server(kali_client: KaliToolsClient, enable_command: bool = False)
         return kali_client._request("DELETE", f"api/schedules/{schedule_id}")
 
     @mcp.tool()
+    def wordlist_list(kind: str = "", query: str = "", limit: int = 30) -> Dict[str, Any]:
+        """
+        Wordlists that exist on the Kali server, with size and line count, popular
+        ones first. Use it to pick a `wordlist` path instead of guessing one.
+
+        Args:
+            kind: "web" (paths), "dns" (subdomains / vhosts), "pass", "user",
+                "own" (files the user added) or "other"; "" = all
+            query: Words the path must contain, e.g. "raft medium"
+            limit: How many to return (default 30, max 100)
+        """
+        return kali_client.safe_get("api/wordlists", {
+            "kind": kind, "q": query, "limit": max(1, min(limit, 100)), "wait": 5})
+
+    @mcp.tool()
     def server_health() -> Dict[str, Any]:
         """Check the health status of the Kali API server (which tools are installed)."""
         return kali_client.check_health()

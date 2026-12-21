@@ -9,6 +9,7 @@ src/backend/
   findings.py      # parses raw tool output into structured findings
   recon.py         # chained recon logic (web-port detection, commands)
   schedules.py     # scheduled scans: spec checks, next run time, run-to-run diff
+  wordlists.py     # finds the wordlists on the machine, their kind and line count
   argsafety.py     # splits and checks free-form tool flags
   static/          # dashboard UI (dashboard.html + local socket.io.min.js)
 src/tests/         # plain-script tests (also run by pytest)
@@ -67,7 +68,8 @@ python3 -m pytest tests/test_findings.py -v   # only the parsers
 
 When you add a parser to `findings.py`, add sample output and cases to
 `tests/test_findings.py`. When you add an endpoint, add a route test to
-`tests/test_api.py`. Scheduled scans are covered by `tests/test_schedules.py`: they call
+`tests/test_api.py`. `tests/test_wordlists.py` runs the wordlist catalog on a small copy of the
+Kali folders. Scheduled scans are covered by `tests/test_schedules.py`: they call
 `run_due_schedules(now)` and `POST /api/schedules/<id>/run` directly and wait for the run
 thread, so no test waits for the clock. CI (`.github/workflows/tests.yml`) runs the suite on every push
 to `main` and on pull requests.

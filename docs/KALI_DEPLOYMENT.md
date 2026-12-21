@@ -94,6 +94,9 @@ export ALLOWED_FILE_DIRS=/home/kali/loot
 In Docker, copy them into the volume instead (`docker cp hashes.txt pentagent:/data/`) and
 use `/data/hashes.txt`.
 
+`.txt`, `.lst`, `.dic`, `.dict`, `.list` and `.wordlist` files in these folders show up in the
+dashboard's wordlist picker under "Benimkiler" the next time it is opened.
+
 ## Scheduled scans
 
 Schedules run from a thread inside the server, so they only run while the server is up

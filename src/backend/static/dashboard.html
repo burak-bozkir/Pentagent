@@ -300,6 +300,34 @@
         .wl-chips .chip { font-family: var(--mono); }
         .wl-chips .chip.on { border-color: var(--text); color: var(--text); }
         .wl-chips .chip-l { font-size: 11px; color: var(--faint); align-self: center; margin-right: 2px; }
+        /* wordlist field: input + picker button, and what the server knows about the path */
+        .wl-in { display: flex; gap: 6px; }
+        .wl-in input { flex: 1; min-width: 0; }
+        .wl-pick { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+        .wl-pick:hover { color: var(--text); background: var(--hover); }
+        .wl-pick:focus-visible { border-color: var(--text); box-shadow: 0 0 0 3px var(--accent-soft); }
+        .wl-pick svg { width: 13px; height: 13px; }
+        .launch .wl-in { align-items: center; }
+        .launch .wl-pick { padding: 1px 7px; border-radius: 6px; font-size: 11.5px; }
+        .wl-stat { flex-basis: 100%; font-size: 11.5px; color: var(--faint); }
+        .wl-stat:empty { display: none; }
+        .wl-stat.bad { color: var(--high); }
+        /* wordlist picker */
+        #wl-modal { z-index: 60; padding-top: 9vh; }
+        #wl-modal .modal { max-width: 780px; display: flex; flex-direction: column; max-height: 80vh; }
+        .wlp-top { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+        .wlp-top .seg { align-self: flex-start; }
+        .wlp-list { overflow-y: auto; padding: 6px; min-height: 220px; }
+        .wlp-row { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: 14px minmax(0, 1fr) auto 62px; gap: 10px; align-items: center; padding: 7px 12px; border-radius: 8px; }
+        .wlp-row:hover { background: var(--hover); }
+        .wlp-row.cur { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-2); }
+        .wlp-row > span:last-child { display: flex; }
+        .wlp-row .st { color: var(--accent); font-size: 12px; }
+        .wlp-row b { display: block; font: 500 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wlp-row b.sel { color: var(--accent); }
+        .wlp-row small { display: block; font: 11px var(--mono); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+        .wlp-row .n { font: 12px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+        .wlp-foot { padding: 10px 18px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--faint); }
 
         /* ---------- overview: quick start, layout, side column ---------- */
         .launch { margin-top: 22px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); display: flex; align-items: stretch; overflow: hidden; }
@@ -592,7 +620,7 @@
                         <option value="subfinder">subfinder</option><option value="john">john</option><option value="recon">zincirleme recon</option>
                     </select></div>
                     <div class="cell params"><label for="q-params">Parametreler</label><input id="q-params" spellcheck="false" placeholder="opsiyonel"></div>
-                    <div class="cell wl" id="q-wl-cell" hidden><label for="q-wordlist">Wordlist</label><input id="q-wordlist" spellcheck="false" placeholder="varsayılan"></div>
+                    <div class="cell wl" id="q-wl-cell" hidden><label for="q-wordlist">Wordlist</label><div class="wl-in"><input id="q-wordlist" spellcheck="false" placeholder="varsayılan"><button type="button" class="wl-pick" data-wlpick="q-wordlist" title="Sunucudaki wordlist'lerden seç"><svg class="i"><use href="#i-list"/></svg>Seç</button></div></div>
                     <button class="go" id="q-go" type="submit">Başlat <kbd>↵</kbd></button>
                 </form>
                 <div class="q-cmd">
@@ -748,7 +776,7 @@
                                     </div>
                                     <div class="field" id="wordlist-field">
                                         <label>Wordlist</label>
-                                        <input type="text" id="wordlist" placeholder="/usr/share/wordlists/dirb/common.txt" spellcheck="false">
+                                        <div class="wl-in"><input type="text" id="wordlist" placeholder="/usr/share/wordlists/dirb/common.txt" spellcheck="false"><button type="button" class="wl-pick" data-wlpick="wordlist" title="Sunucudaki wordlist'lerden seç"><svg class="i"><use href="#i-list"/></svg>Seç</button></div>
                                         <div class="param-chips wl-chips" id="wl-chips"></div>
                                     </div>
                                 </div>
@@ -933,7 +961,8 @@
                     <div class="field"><label>Parametreler <span class="faint" id="tpl-e-tool" style="font-weight:400"></span></label><input type="text" id="tpl-e-params" spellcheck="false"></div>
                     <div class="row2" style="margin-top:0">
                         <div class="field"><label>Hedef (opsiyonel)</label><input type="text" id="tpl-e-target" spellcheck="false"></div>
-                        <div class="field"><label>Wordlist (opsiyonel)</label><input type="text" id="tpl-e-wordlist" spellcheck="false"></div>
+                        <div class="field"><label>Wordlist (opsiyonel)</label><div class="wl-in"><input type="text" id="tpl-e-wordlist" spellcheck="false"><button type="button" class="wl-pick" data-wlpick="tpl-e-wordlist" title="Sunucudaki wordlist'lerden seç"><svg class="i"><use href="#i-list"/></svg>Seç</button></div>
+                            <div class="hint wl-stat" data-wlstat="tpl-e-wordlist"></div></div>
                     </div>
                 </div>
                 <div class="hint" id="tpl-preview"></div>
@@ -975,6 +1004,19 @@
                 <button class="btn-sm" onclick="closeSchedule()">İptal</button>
                 <button class="btn-sm primary" id="sc-save" onclick="saveSchedule()">Kaydet</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Wordlist picker: lists what is on the server (/api/wordlists) for any wordlist field -->
+    <div class="modal-overlay" id="wl-modal">
+        <div class="modal" role="dialog" aria-label="Wordlist seç">
+            <div class="modal-head">Wordlist seç</div>
+            <div class="wlp-top">
+                <input type="text" id="wlp-q" placeholder="Ara: raft medium, subdomain, rockyou…" spellcheck="false" autocomplete="off">
+                <div class="seg" id="wlp-kinds"></div>
+            </div>
+            <div class="wlp-list" id="wlp-list"></div>
+            <div class="wlp-foot"><span id="wlp-info"></span><span class="sp" style="flex:1"></span><button class="btn-sm" type="button" id="wlp-close">Kapat</button></div>
         </div>
     </div>
 
@@ -1044,24 +1086,9 @@
                    ['-e 9100','port hariç'],['-b 4500','batch'],['-t 1500','zaman aşımı ms'],['--tries 2','deneme'],['--scan-order random','rastgele sıra'],
                    ['--udp','UDP (2.3+)']]
     };
-    // Popular wordlists (max 5 per kind) offered next to every wordlist field
-    const WORDLISTS = {
-        web: [['/usr/share/wordlists/dirb/common.txt', 'dirb/common'],
-              ['/usr/share/wordlists/dirb/big.txt', 'dirb/big'],
-              ['/usr/share/wordlists/dirbuster/directory-list-2.3-medium.txt', 'dirbuster medium'],
-              ['/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt', 'raft-medium-dirs'],
-              ['/usr/share/seclists/Discovery/Web-Content/common.txt', 'seclists common']],
-        pass: [['/usr/share/wordlists/rockyou.txt', 'rockyou'],
-               ['/usr/share/seclists/Passwords/Common-Credentials/500-worst-passwords.txt', '500-worst'],
-               ['/usr/share/john/password.lst', 'john password.lst'],
-               ['/usr/share/seclists/Passwords/Common-Credentials/10k-most-common.txt', '10k-most-common'],
-               ['/usr/share/seclists/Passwords/Leaked-Databases/rockyou-75.txt', 'rockyou-75']],
-        dns: [['/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt', 'top1m-5000'],
-              ['/usr/share/seclists/Discovery/DNS/subdomains-top1million-20000.txt', 'top1m-20000'],
-              ['/usr/share/seclists/Discovery/DNS/subdomains-top1million-110000.txt', 'top1m-110000'],
-              ['/usr/share/seclists/Discovery/DNS/bitquark-subdomains-top100000.txt', 'bitquark-100k'],
-              ['/usr/share/wordlists/dnsmap.txt', 'dnsmap']],
-    };
+    // Popular wordlists per kind, offered as chips next to every wordlist field.
+    // Filled by loadWordlistFavorites() with the ones that exist on the server.
+    let WORDLISTS = {};
     const WL_KIND = { gobuster: 'web', dirb: 'web', ffuf: 'web', feroxbuster: 'web', john: 'pass' };
     const WL_DEFAULT = { web: '/usr/share/wordlists/dirb/common.txt', pass: '/usr/share/wordlists/rockyou.txt',
                          dns: '/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt' };
@@ -1076,16 +1103,183 @@
     // Suggestion chips for a wordlist input; data-wl / data-for are read by one click handler
     function wlChipsHTML(tool, inputId, current, kind) {
         kind = kind || WL_KIND[tool]; if (!kind) return '';
-        const cur = current || '';
-        return '<span class="chip-l">öneri</span>' + WORDLISTS[kind].map(([path, name]) =>
-            `<span class="chip${cur === path ? ' on' : ''}" data-wl="${esc(path)}" data-for="${esc(inputId)}" title="${esc(path)}">${esc(name)}</span>`).join('');
+        const cur = current || '', favs = WORDLISTS[kind] || [];
+        const st = wlStat(cur, kind);
+        return (favs.length ? '<span class="chip-l">öneri</span>' : '') + favs.map(([path, name]) =>
+            `<span class="chip${cur === path ? ' on' : ''}" data-wl="${esc(path)}" data-for="${esc(inputId)}" title="${esc(path)}">${esc(name)}</span>`).join('') +
+            `<span class="wl-stat${st.bad ? ' bad' : ''}" data-wlstat="${esc(inputId)}">${esc(st.text)}</span>`;
     }
     document.addEventListener('click', e => {
         const c = e.target.closest('[data-wl]'); if (!c) return;
         const input = document.getElementById(c.dataset.for); if (!input) return;
-        input.value = c.dataset.wl;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+        setWordlist(input, c.dataset.wl);
     });
+    function setWordlist(input, path) {
+        input.value = path;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.scrollLeft = input.scrollWidth;      // narrow field: show the file name, not /usr/share/...
+    }
+    function loadWordlistFavorites() {
+        return fetch(`${API}/api/wordlists?favorites=1&wait=1`).then(r => r.json()).then(d => {
+            const lists = {};
+            (d.wordlists || []).forEach(w => {
+                (lists[w.kind] = lists[w.kind] || []).push([w.path, w.label]);
+                if (w.lines != null) WL_INFO[w.path] = { allowed: true, exists: true, lines: w.lines };
+            });
+            WORDLISTS = lists;
+            // the defaults are all popular lists, so one that is not in the answer is not usable
+            Object.values(WL_DEFAULT).forEach(p => { if (!d.wordlists.some(w => w.path === p)) WL_INFO[p] = { allowed: true, exists: false }; });
+            syncScanForm(); renderFlow(); renderQuickChips();
+            document.querySelectorAll('[data-wlpick]').forEach(b => checkWordlist(b.dataset.wlpick));
+        }).catch(e => console.log('wordlists err', e));
+    }
+
+    // ---------- Wordlist fields: is the typed path usable, how long is it ----------
+    const WL_INFO = {};             // path -> answer of /api/wordlists/check
+    const wlTimers = {};
+    const fmtLines = n => n == null ? '' : n < 1000 ? `${n} satır`
+        : n < 1e6 ? `${(n / 1000).toLocaleString('tr-TR', { maximumFractionDigits: n < 1e4 ? 1 : 0 })} bin satır`
+        : `${(n / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} milyon satır`;
+    // The tool and list kind a wordlist field belongs to
+    function wlFieldKind(id) {
+        const val = i => document.getElementById(i).value;
+        if (id === 'wordlist') return wlKind(val('tool'), FFUF_MODE);
+        if (id === 'q-wordlist') return WL_KIND[val('q-tool')];
+        if (id === 'tpl-e-wordlist') return EDIT_TPL && WL_KIND[EDIT_TPL.tool];
+        const step = FLOW[+id.replace('flow-wl-', '')];
+        return step && WL_KIND[step.tool];
+    }
+    // Text under a wordlist field; an empty field means the server's default list
+    function wlStat(path, kind) {
+        const p = path || WL_DEFAULT[kind], i = WL_INFO[p];
+        if (!p || !i) return { text: '' };
+        const def = path ? '' : 'Boş = varsayılan ' + p.split('/').slice(-2).join('/');
+        if (!i.allowed) return { bad: true, text: 'Sunucu bu klasörü okuyamaz; /usr/share veya /data altından bir dosya seçin' };
+        if (!i.exists) return { bad: true, text: path ? 'Bu dosya sunucuda yok' : def + ', ama sunucuda yok; bir liste seçin' };
+        return { text: [def || p.split('/').pop(), fmtLines(i.lines)].filter(Boolean).join(' · ') };
+    }
+    function showWlStat(id) {
+        const input = document.getElementById(id), el = document.querySelector(`[data-wlstat="${id}"]`);
+        if (!input || !el) return;
+        const kind = wlFieldKind(id), st = id === 'tpl-e-wordlist' && !input.value.trim() ? { text: '' } : wlStat(input.value.trim(), kind);
+        el.textContent = st.text; el.classList.toggle('bad', !!st.bad);
+    }
+    function checkWordlist(id, delay = 0) {
+        showWlStat(id);
+        clearTimeout(wlTimers[id]);
+        wlTimers[id] = setTimeout(() => {
+            const input = document.getElementById(id); if (!input) return;
+            const path = input.value.trim() || WL_DEFAULT[wlFieldKind(id)];
+            if (!path || (WL_INFO[path] && WL_INFO[path].exists)) return;
+            fetch(`${API}/api/wordlists/check?wait=2&path=${encodeURIComponent(path)}`).then(r => r.json()).then(d => {
+                if (!d.success) return;
+                WL_INFO[path] = d;
+                showWlStat(id);
+            }).catch(() => {});
+        }, delay);
+    }
+    document.addEventListener('input', e => {
+        if (e.target.id && document.querySelector(`[data-wlpick="${CSS.escape(e.target.id)}"]`)) checkWordlist(e.target.id, 350);
+    });
+
+    // ---------- Wordlist picker (one modal for every wordlist field) ----------
+    const WLP = { input: null, kind: '', q: '', rows: [], cur: 0, req: 0, timer: null, tries: 0 };
+    const WLP_KINDS = [['', 'Tümü'], ['web', 'Web dizin'], ['dns', 'Alt alan adı'], ['pass', 'Şifre'], ['user', 'Kullanıcı adı'], ['other', 'Diğer'], ['own', 'Benimkiler']];
+    // Rough speed label: only for tools that send one request per line. Password
+    // lists get none: how long john needs depends on the hash type, not just the size.
+    function wlSpeed(w) {
+        if (w.lines == null || w.kind === 'pass' || wlFieldKind(WLP.input) === 'pass') return '';
+        const [cls, txt] = w.lines < 1e4 ? ['ok', 'hızlı'] : w.lines < 1e5 ? ['warn', 'orta'] : ['err', 'uzun'];
+        return `<span class="pill ${cls}" title="Satır sayısına göre: her satır en az bir istek">${txt}</span>`;
+    }
+    function openWordlistPicker(id) {
+        WLP.input = id; WLP.kind = wlFieldKind(id) || ''; WLP.q = '';
+        document.getElementById('wlp-q').value = '';
+        document.getElementById('wlp-list').innerHTML = '<div class="empty-state">Yükleniyor…</div>';
+        document.getElementById('wl-modal').classList.add('show');
+        document.getElementById('wlp-q').focus();
+        loadPicker(true);           // look at the disk again: a list may just have been added
+    }
+    function closeWordlistPicker() {
+        const id = WLP.input;
+        WLP.input = null; WLP.req++; clearTimeout(WLP.timer);
+        document.getElementById('wl-modal').classList.remove('show');
+        const input = document.getElementById(id); if (input) input.focus();
+    }
+    function loadPicker(refresh, keep) {
+        const req = ++WLP.req;
+        clearTimeout(WLP.timer);
+        if (!keep) { WLP.cur = 0; WLP.tries = 0; }
+        const qs = new URLSearchParams({ kind: WLP.kind, q: WLP.q, limit: 100, ...(refresh ? { refresh: 1 } : {}) });
+        fetch(`${API}/api/wordlists?${qs}`).then(r => r.json()).then(d => {
+            if (req !== WLP.req) return;        // a newer search is on its way
+            if (!d.success) throw new Error(d.error);
+            WLP.rows = d.wordlists;
+            renderPicker(d);
+            // line counts still being made: ask again shortly
+            if (d.counting && WLP.tries++ < 20) WLP.timer = setTimeout(() => loadPicker(false, true), 700);
+        }).catch(e => {
+            if (req === WLP.req) document.getElementById('wlp-list').innerHTML = `<div class="empty-state">Liste alınamadı: ${esc(e.message)}</div>`;
+        });
+    }
+    function renderPicker(d) {
+        const all = Object.values(d.counts).reduce((a, b) => a + b, 0);
+        document.getElementById('wlp-kinds').innerHTML = WLP_KINDS.map(([k, l]) =>
+            `<button type="button" data-k="${k}" class="${k === WLP.kind ? 'on' : ''}">${l}<span class="c">${k ? d.counts[k] : all}</span></button>`).join('');
+        const chosen = document.getElementById(WLP.input).value.trim();
+        const box = document.getElementById('wlp-list'), top = box.scrollTop;
+        box.innerHTML = WLP.rows.length ? WLP.rows.map((w, i) => {
+            const cut = w.path.lastIndexOf('/');
+            return `<button type="button" class="wlp-row${i === WLP.cur ? ' cur' : ''}" data-i="${i}" title="${esc(w.path)}" tabindex="-1">
+                <span class="st">${w.favorite ? '★' : ''}</span>
+                <span style="min-width:0"><b class="${w.path === chosen ? 'sel' : ''}">${esc(w.path.slice(cut + 1))}</b><small><bdi>${esc(w.path.slice(0, cut))}</bdi></small></span>
+                <span class="n">${w.lines == null ? (d.counting ? '…' : '') : fmtLines(w.lines)}</span><span>${wlSpeed(w)}</span></button>`;
+        }).join('') : `<div class="empty-state">${WLP.kind === 'own' && !WLP.q
+            ? 'Kendi listen yok. Docker\'da: docker cp liste.txt pentagent:/data/' : 'Eşleşen wordlist yok'}</div>`;
+        box.scrollTop = WLP.tries ? top : 0;
+        document.getElementById('wlp-info').textContent = d.total > d.returned
+            ? `${d.total} listeden ilk ${d.returned} tanesi · aramayı daralt` : `${d.total} liste · ↑↓ gez, ↵ seç`;
+    }
+    function movePicker(step) {
+        if (!WLP.rows.length) return;
+        WLP.cur = Math.max(0, Math.min(WLP.rows.length - 1, WLP.cur + step));
+        document.querySelectorAll('.wlp-row').forEach((r, i) => r.classList.toggle('cur', i === WLP.cur));
+        document.querySelector('.wlp-row.cur').scrollIntoView({ block: 'nearest' });
+    }
+    function pickWordlist(i) {
+        const w = WLP.rows[i], input = document.getElementById(WLP.input);
+        if (!w || !input) return;
+        if (w.lines != null) WL_INFO[w.path] = { allowed: true, exists: true, lines: w.lines };
+        closeWordlistPicker();
+        setWordlist(input, w.path);
+    }
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-wlpick]');
+        if (b) openWordlistPicker(b.dataset.wlpick);
+    });
+    document.getElementById('wlp-q').addEventListener('input', e => {
+        WLP.q = e.target.value.trim();
+        clearTimeout(WLP.timer);
+        WLP.timer = setTimeout(() => loadPicker(), 150);
+    });
+    document.getElementById('wlp-kinds').addEventListener('click', e => {
+        const b = e.target.closest('[data-k]'); if (!b) return;
+        WLP.kind = b.dataset.k; loadPicker();
+        document.getElementById('wlp-q').focus();
+    });
+    document.getElementById('wlp-list').addEventListener('click', e => {
+        const r = e.target.closest('.wlp-row'); if (r) pickWordlist(+r.dataset.i);
+    });
+    document.getElementById('wlp-close').onclick = closeWordlistPicker;
+    document.getElementById('wl-modal').addEventListener('mousedown', e => { if (e.target.id === 'wl-modal') closeWordlistPicker(); });
+    // Capture phase: while the picker is open its keys must not reach the page (Esc closes drawers there)
+    document.addEventListener('keydown', e => {
+        if (!WLP.input) return;
+        const act = { Escape: closeWordlistPicker, ArrowDown: () => movePicker(1), ArrowUp: () => movePicker(-1),
+                      Enter: () => pickWordlist(WLP.cur) }[e.key];
+        if (!act || (e.key === 'Enter' && e.target.closest('#wlp-kinds, #wlp-close'))) return;
+        e.preventDefault(); e.stopPropagation(); act();
+    }, true);
     // Which tools use the target as a URL vs raw target
     function buildBody(tool, target, params, wordlist, scanId) {
         const b = { scan_id: scanId };
@@ -1282,7 +1476,7 @@
                     <button type="button" class="lnk ic" data-mv="1" title="Aşağı taşı"${i === FLOW.length - 1 ? ' disabled' : ''}><svg class="i"><use href="#i-down"/></svg></button>
                     <button type="button" class="lnk ic del" data-rm title="Adımı kaldır"><svg class="i"><use href="#i-x"/></svg></button></div>
                 <div class="fs-row"><span>parametre</span><input type="text" data-k="args" value="${esc(s.args)}" placeholder="parametresiz" spellcheck="false" autocomplete="off"></div>
-                ${spec.wordlist ? `<div class="fs-row"><span>wordlist</span><input type="text" id="${wlId}" data-k="wordlist" value="${esc(s.wordlist || '')}" placeholder="${esc(WL_DEFAULT.web)}" spellcheck="false" autocomplete="off"></div>
+                ${spec.wordlist ? `<div class="fs-row"><span>wordlist</span><div class="wl-in"><input type="text" id="${wlId}" data-k="wordlist" value="${esc(s.wordlist || '')}" placeholder="${esc(WL_DEFAULT.web)}" spellcheck="false" autocomplete="off"><button type="button" class="wl-pick" data-wlpick="${wlId}" title="Sunucudaki wordlist'lerden seç"><svg class="i"><use href="#i-list"/></svg>Seç</button></div></div>
                 <div class="param-chips wl-chips">${wlChipsHTML(s.tool, wlId, s.wordlist)}</div>` : ''}
             </div>`;
         }).join('') : '<div class="flow-empty">Akışta adım yok. Aşağıdan araç ekleyin.</div>';
@@ -2656,7 +2850,7 @@
         goView('scan');
         if (t.target) document.getElementById('target').value = t.target;
         document.getElementById('params').value = t.params || '';
-        if (t.wordlist) document.getElementById('wordlist').value = t.wordlist;
+        if (t.wordlist) { document.getElementById('wordlist').value = t.wordlist; checkWordlist('wordlist'); }
         if (!silent) setStatus('Şablon yüklendi: ' + t.name + (t.target ? '' : ' — hedef girin'), 'info');
         updatePreview();
         document.getElementById('target').focus();
@@ -2709,6 +2903,7 @@
         document.getElementById('tpl-e-params').value = t.params || '';
         document.getElementById('tpl-e-target').value = t.target || '';
         document.getElementById('tpl-e-wordlist').value = t.wordlist || '';
+        checkWordlist('tpl-e-wordlist');
         document.getElementById('tpl-preview').textContent = '';
         document.getElementById('tpl-modal').classList.add('show');
         setTimeout(() => document.getElementById('tpl-name').focus(), 50);
@@ -3071,6 +3266,7 @@
     onToolChange();
     loadHistory();
     loadHealth();
+    loadWordlistFavorites();
     loadTemplates();
     resumeWorkflow();
     setInterval(loadHistory, 5000);
