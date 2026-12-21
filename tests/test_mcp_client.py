@@ -60,3 +60,13 @@ def test_schedule_create_builds_the_request(monkeypatch):
                                                   "minutes": 180, "params": {"target": "10.0.0.5"}}))
     assert sent["body"]["schedule"] == {"type": "once", "in_minutes": 180}
     assert sent["body"]["tool"] == "nmap"
+
+
+def test_wordlist_list_asks_the_server(monkeypatch):
+    import asyncio
+    client = KaliToolsClient("http://x")
+    seen = {}
+    monkeypatch.setattr(client, "safe_get", lambda ep, params=None: seen.update(ep=ep, **params) or {"success": True})
+    mcp = mcp_server.setup_mcp_server(client)
+    asyncio.run(mcp.call_tool("wordlist_list", {"kind": "web", "query": "raft", "limit": 999}))
+    assert seen == {"ep": "api/wordlists", "kind": "web", "q": "raft", "limit": 100, "wait": 5}

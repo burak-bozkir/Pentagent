@@ -387,6 +387,44 @@ GET  /api/workflows/<id>/report         # PDF report of the whole workflow
 
 ---
 
+## Wordlists
+
+```
+GET /api/wordlists                 # wordlists on the server, popular ones first
+    ?kind=web|dns|pass|user|other|own   # own = files in /data and ALLOWED_FILE_DIRS
+    &q=raft+medium                 # words the path must contain
+    &favorites=1                   # popular lists only
+    &limit=100                     # max 500
+    &wait=0.3                      # seconds to wait for line counts (max 10)
+    &refresh=1                     # look at the disk again (the list is cached for 60 s)
+GET /api/wordlists/check?path=...  # can a scan use this path?
+```
+
+```json
+{
+  "success": true, "kind": "web", "total": 8, "returned": 8, "counting": false,
+  "counts": {"web": 8, "dns": 0, "pass": 0, "user": 0, "other": 0, "own": 0},
+  "wordlists": [
+    {"path": "/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt",
+     "kind": "web", "label": "raft-medium-dirs", "favorite": true, "own": false,
+     "size": 250427, "lines": 29999}
+  ]
+}
+```
+
+The server looks in `/usr/share/seclists`, `/usr/share/wordlists`, `/data` and the
+`ALLOWED_FILE_DIRS` folders (4 levels deep) for `.txt`, `.lst`, `.dic`, `.dict`, `.list` and
+`.wordlist` files. A file with several names (Kali links many) is listed once. Lines are counted
+in the background, only for the lists in the answer: `lines` is `null` and `counting` is `true`
+until then (`lines` stays `null` above 1 GB). `counts` has the matches per kind.
+
+`check` returns `allowed`, `exists`, `size`, `lines` and `counting`. For a path outside the
+allowed folders it returns `allowed: false` and doesn't say whether the file exists.
+
+MCP tool: `wordlist_list(kind, query, limit)`.
+
+---
+
 ## Tools & Health
 
 `GET /health` also returns `allowed_file_dirs` (the folders above; `null` when the check is off).

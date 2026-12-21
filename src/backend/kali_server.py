@@ -51,6 +51,7 @@ import argsafety                     # free-form tool flags: split, check, quote
 import findings as findings_parser  # raw tool output -> structured findings
 import recon                         # chained recon logic (web ports, commands)
 import schedules                     # scheduled scans: next run time, run-to-run diff
+import wordlists                     # which wordlists are on this machine
 
 # PDF report support (optional)
 try:
@@ -1545,6 +1546,53 @@ def list_available_tools():
         "flow_max_steps": recon.MAX_FLOW_STEPS,
         "default_wordlist": recon.DEFAULT_WORDLIST,
     })
+
+
+# ============================================================================
+# Wordlists on this machine
+# ============================================================================
+
+# Besides the system lists: /data and the ALLOWED_FILE_DIRS folders, i.e. the
+# user's own files. "/" is left out, that would walk the whole disk.
+wordlist_catalog = wordlists.Catalog(
+    wordlists.SYSTEM_DIRS,
+    [d for d in (ALLOWED_FILE_DIRS or _DEFAULT_FILE_DIRS) if d not in ("/", "/usr/share")],
+    path_allowed)
+
+
+@app.route("/api/wordlists", methods=["GET"])
+@api_errors("Server error")
+def list_wordlists():
+    """
+    Wordlists on this machine, popular ones first.
+
+    Query: kind (web|dns|pass|user|other|own), q (words in the path),
+    favorites=1 (popular ones only), limit (default 100, max 500), refresh=1
+    (look at the disk again), wait (seconds to wait for line counts, max 10).
+    """
+    kind = request.args.get("kind", "").strip().lower()
+    if kind and kind not in wordlists.KINDS:
+        return _bad(f"Unknown kind: {kind}. Use one of: {', '.join(wordlists.KINDS)}")
+    return jsonify({"success": True, "kind": kind, **wordlist_catalog.search(
+        kind=kind, query=request.args.get("q", ""),
+        favorites=request.args.get("favorites") == "1",
+        limit=max(1, min(request.args.get("limit", 100, type=int), 500)),
+        wait=_wait_arg(), refresh=request.args.get("refresh") == "1")})
+
+
+@app.route("/api/wordlists/check", methods=["GET"])
+@api_errors("Server error")
+def check_wordlist():
+    """Can a scan use this path? Query: path, wait. Outside the allowed folders
+    it only says so, not whether the file exists."""
+    path = request.args.get("path", "").strip()
+    if not path:
+        return _bad("path is required")
+    return jsonify({"success": True, "path": path, **wordlist_catalog.check(path, wait=_wait_arg())})
+
+
+def _wait_arg() -> float:
+    return max(0.0, min(request.args.get("wait", 0.3, type=float), 10.0))
 
 
 # ============================================================================
