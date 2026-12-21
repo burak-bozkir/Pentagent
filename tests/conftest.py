@@ -72,7 +72,7 @@ def fake_exec(monkeypatch):
         self.status = "running"
         for line in fake.stdout.splitlines():
             self._buffer_line("stdout", line)
-        self.stdout_data = fake.stdout
+        self._output["stdout"] = [fake.stdout]
         self.return_code = fake.return_code
         self.final_status = "completed" if fake.return_code == 0 else "failed"
         return {"stdout": fake.stdout, "stderr": "", "return_code": fake.return_code,

@@ -5,7 +5,10 @@ No Kali tool runs: the `fake_exec` fixture (conftest.py) stands in for the
 process, so each tool endpoint still builds its real command, goes through
 run_tool() / run_executor(), and is recorded in the SQLite history.
 """
+import os
 import shlex
+import subprocess
+import sys
 import uuid
 
 import pytest
@@ -354,3 +357,39 @@ def test_recon_rustscan_ports_go_to_nmap(server, fake_exec, monkeypatch):
 def test_recon_rustscan_alone_feeds_web_steps(server, fake_exec, monkeypatch):
     _run_flow(server, monkeypatch, fake_exec, ["rustscan", "nuclei"], "10.0.0.5 -> [22,8080]\n")
     assert fake_exec.commands[1] == "nuclei -u http://10.0.0.5:8080 -jsonl -silent -nc"
+
+
+# --------------------------------------------------------------------------- output buffer, history limit
+def test_long_output_is_kept_complete_and_in_order(server):
+    ex = server.CommandExecutor("x")
+    ex.start_time = server.time.time()
+    n = server.MAX_BUFFER_LINES + 1000
+    for i in range(n):
+        ex._handle_line("stdout", f"\x1b[2Kline {i}\n")
+    ex._handle_line("stderr", "oops\n")
+    # the live buffer is capped, the full output (history, findings) is not
+    assert ex.stdout_data == "".join(f"line {i}\n" for i in range(n))
+    assert ex.stderr_data == "oops\n"
+    assert ex.line_count == n
+    assert len(ex.lines) == server.MAX_BUFFER_LINES
+
+
+def test_history_keeps_only_the_newest_scans(server, monkeypatch):
+    h = server.command_history
+    h.clear("smbmap")
+    monkeypatch.setattr(h, "max_history", 3)
+    ids = [h.add_command(f"smbmap -H 10.0.0.{i}", {"success": True}, tool_name="smbmap") for i in range(5)]
+    assert {r["id"] for r in h.get_all(tool_name="smbmap")} == set(ids[2:])
+    h.clear("smbmap")
+
+
+@pytest.mark.parametrize("value, expected", [(None, 100), ("250", 250), ("0", 1)])
+def test_max_history_env(server, tmp_path, value, expected):
+    env = {k: v for k, v in os.environ.items() if k != "MAX_HISTORY"}
+    env["DATABASE_PATH"] = str(tmp_path / "h.db")
+    if value is not None:
+        env["MAX_HISTORY"] = value
+    code = "import kali_server as k; print('limit', k.command_history.max_history)"
+    out = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(server.__file__),
+                         env=env, capture_output=True, text=True, timeout=60)
+    assert f"limit {expected}" in out.stdout, out.stderr

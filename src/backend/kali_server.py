@@ -122,6 +122,7 @@ COMMAND_TIMEOUT = int(os.environ.get("COMMAND_TIMEOUT", 180))  # Fallback timeou
 MAX_COMMAND_TIMEOUT = int(os.environ.get("MAX_COMMAND_TIMEOUT", 14400))  # Hard cap for any requested timeout (4 h)
 MIN_COMMAND_TIMEOUT = 10
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "scan_history.db")
+MAX_HISTORY = max(1, int(os.environ.get("MAX_HISTORY", 100)))  # scans kept per tool; older ones are deleted
 # How long (seconds) to cache tool-availability results
 TOOL_STATUS_CACHE_TTL = int(os.environ.get("TOOL_STATUS_CACHE_TTL", 60))
 
@@ -647,7 +648,7 @@ class CommandHistory:
         return stats
 
 
-command_history = CommandHistory(max_history=100)  # Keep last 100 scans per tool
+command_history = CommandHistory(max_history=MAX_HISTORY)
 seed_default_templates()  # Insert built-in scan templates on first run
 
 # ============================================================================
@@ -698,8 +699,8 @@ class CommandExecutor:
         # extras (e.g. a recon workflow room, so the UI follows every step live)
         self.rooms = [self.scan_id] + [r for r in (extra_rooms or []) if r]
         self.process = None
-        self.stdout_data = ""
-        self.stderr_data = ""
+        # Full output as a list of lines, joined on read (see stdout_data)
+        self._output: Dict[str, List[str]] = {"stdout": [], "stderr": []}
         self.return_code = None
         self.timed_out = False
         self.cancelled = False
@@ -715,6 +716,16 @@ class CommandExecutor:
         self.status = "starting"        # starting|running|completed|failed|timeout|cancelled
         self.final_status: Optional[str] = None
         self.history_id: Optional[str] = None
+
+    # Appending to one growing string copies all earlier output on every line,
+    # which stalls the server on scans with tens of thousands of lines.
+    @property
+    def stdout_data(self) -> str:
+        return "".join(self._output["stdout"])
+
+    @property
+    def stderr_data(self) -> str:
+        return "".join(self._output["stderr"])
 
     def _emit_event(self, event_name: str, data: dict):
         payload = {**data, "scan_id": self.scan_id}
@@ -787,11 +798,9 @@ class CommandExecutor:
                 self._last_progress_emit = now
                 self._emit_event('scan_progress', {**self.progress, 'elapsed': self._elapsed()})
             return
+        self._output[kind].append(clean)
         if kind == 'stdout':
-            self.stdout_data += clean
             self.line_count += 1
-        else:
-            self.stderr_data += clean
         if not text.strip():
             return      # blank line left over from a "\r" line-clear
         self._buffer_line(kind, text)
